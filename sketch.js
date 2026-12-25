@@ -8,7 +8,7 @@
 const TENT_COST = 2;      // 帳篷小遊戲每玩一次花的金幣
 const GACHA_COST = 2;     // 扭蛋每轉一次花的金幣
 const START_COINS = 4;    // 新玩家送的金幣
-const SAVE_KEY = 'period_room_v2';
+let SAVE_KEY = 'period_room_v2';
 const FONT = 'Huninn,sans-serif';   // p5 的字型清單裡不能有空格或引號
 
 const CARD_NAMES = { expert: '生理小高手', intern: '生理見習生', rookie: '生理菜鳥', warm: '貼心暖男', steel: '鋼鐵直男', good: 'Good!!', joke: '你在開玩笑嗎？' };
@@ -123,6 +123,7 @@ let photoCache = {}, cardImg = {};
 
 function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) store = Object.assign(store, s); } catch (e) {} }
 function persist() {
+  if (!store.player) return;                                // 還沒登入玩家名稱就不存檔
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(store)); }
   catch (e) { if (store.photos.length) { store.photos.shift(); persist(); } }
 }
@@ -1014,7 +1015,8 @@ SCENES.map = {
   ui() {
     const c = cam();
     for (const s of SPOTS) {
-      const x = (s.x - c.x) * PX, y = (s.y - c.y - (s.lab || (s.lv === 1 ? 52 : 44))) * PX;
+      let x = (s.x - c.x) * PX, y = (s.y - c.y - (s.lab || (s.lv === 1 ? 52 : 44))) * PX;
+      if (y < 100 * U && (s.y - c.y) * PX > 130 * U) y = 100 * U;   // 大樓頂端出畫面時，名稱仍留在門的上方
       if (y < 56 * U || y > height - 90 * U || x < -20 || x > width + 20) continue;
       const h = s.plot !== undefined && store.houses.find(q => q.plot === s.plot);
       const lock = spotLocked(s), label = (lock ? '🔒 ' : s.lv && s.lv <= store.done ? '✓ ' : '') + (h ? (h.sold ? '村民的家' : '我的家') : s.name);
@@ -1022,8 +1024,8 @@ SCENES.map = {
       btn('sp' + s.id, label, constrain(x - w / 2, 3, width - w - 3), y - 13 * U, w, 25 * U, () => { if (lock) enterSpot(s); else lamb.target = s; }, lock ? 'off' : s.lv ? 'main' : 'soft', 12 * U);
     }
     const hx = (lamb.x - c.x) * PX, hy = (lamb.y - c.y - 20) * PX;
-    textSize(11.5 * U); const tw = textWidth(store.title) + 20 * U;
-    pbox(hx - tw / 2, hy - 20 * U, tw, 20 * U, C.ink); txt(store.title, hx, hy - 10 * U, 11.5 * U, C.cream, CENTER, true);
+    textSize(11.5 * U); const tag = heroTag(), tw = textWidth(tag) + 24 * U;
+    pbox(hx - tw / 2, hy - 20 * U, tw, 20 * U, C.ink); txt(tag, hx, hy - 10 * U, 11.5 * U, C.cream, CENTER, true);
     buttons.push({ id: 'lamb', x: hx - 10 * PX, y: hy, w: 20 * PX, h: 22 * PX, fn: lambMenu });
     pbox(10 * U, 10 * U, 148 * U, 38 * U, C.cream);
     txt('Lv.' + (store.done + 1), 34 * U, 29 * U, 13 * U, C.orange, CENTER, true);
@@ -2917,7 +2919,7 @@ HELP.push(
 /* =========================================================
    第五版：音樂音效、室內走動與電梯、各站新場景
    ========================================================= */
-Object.assign(store, { mute: false, seeds: { carrot: 0, cabbage: 0, tomato: 0, corn: 0 }, garden: [], kidPass: false });
+Object.assign(store, { mute: false, seeds: { carrot: 0, cabbage: 0, tomato: 0, corn: 0, eggplant: 0, pumpkin: 0 }, garden: [], kidPass: false });
 
 /* ---------- 背景音樂與音效（原創旋律，即時合成，不需音檔） ---------- */
 let AC = null, master = null, musicStep = 0, musicNext = 0;
@@ -3362,7 +3364,7 @@ const arriveAt1 = arriveAt;
 arriveAt = function (to) { store.kidPass = false; arriveAt1(to); };
 
 /* ---------- 菜寮：交易所與菜園 ---------- */
-const VEG = { carrot: ['紅蘿蔔', 2, 4], cabbage: ['高麗菜', 3, 6], tomato: ['番茄', 4, 8], corn: ['玉米', 5, 10] };
+const VEG = { carrot: ['紅蘿蔔', 2, 4], cabbage: ['高麗菜', 3, 6], tomato: ['番茄', 4, 8], corn: ['玉米', 5, 10], eggplant: ['茄子', 5, 10], pumpkin: ['南瓜', 6, 10] };
 function vegPix(k, x, y, s) {
   s = s || 1;
   if (k === 'carrot' || k === 'cabbage') return itemPix(k, x, y, s);
@@ -3377,9 +3379,9 @@ function fieldBlock(x, y, w, h, veg) {
 }
 function seedSheet() {
   sheet('蔬菜種子交易所', function (x, y, w) {
-    txt('金幣 ' + store.coins + '　' + Object.keys(VEG).map(k => VEG[k][0] + ' ' + (store.seeds[k] || 0)).join('　'), x + w / 2, y - 4 * U, Math.min(12.5 * U, w / 26), C.brown, CENTER, true);
-    const rows = [...Object.keys(VEG).map(k => [VEG[k][1] + ' 金幣 → ' + VEG[k][0] + '種子', store.coins >= VEG[k][1], () => { if (store.coins < VEG[k][1]) return toast('金幣不夠'); store.coins -= VEG[k][1]; store.seeds[k]++; persist(); }]),
-      ...[['carrot', 'cabbage'], ['cabbage', 'tomato'], ['tomato', 'corn']].map(([a, b]) => ['2 ' + VEG[a][0] + '種子 ⇄ 1 ' + VEG[b][0] + '種子', store.seeds[a] >= 2, () => { if (store.seeds[a] < 2) return toast(VEG[a][0] + '種子不夠'); store.seeds[a] -= 2; store.seeds[b]++; persist(); toast('換到' + VEG[b][0] + '種子'); }])];
+    txt('金幣 ' + store.coins, x + w / 2, y - 4 * U, 13 * U, C.brown, CENTER, true);
+    const rows = [...Object.keys(VEG).map(k => [VEG[k][1] + ' 金幣 → ' + VEG[k][0] + '種子（有 ' + (store.seeds[k] || 0) + '）', store.coins >= VEG[k][1], () => { if (store.coins < VEG[k][1]) return toast('金幣不夠'); store.coins -= VEG[k][1]; store.seeds[k]++; persist(); }]),
+      ...[['carrot', 'cabbage'], ['cabbage', 'tomato'], ['tomato', 'corn'], ['corn', 'eggplant'], ['eggplant', 'pumpkin']].map(([a, b]) => ['2 ' + VEG[a][0] + '種子 ⇄ 1 ' + VEG[b][0] + '種子', store.seeds[a] >= 2, () => { if (store.seeds[a] < 2) return toast(VEG[a][0] + '種子不夠'); store.seeds[a] -= 2; store.seeds[b]++; persist(); toast('換到' + VEG[b][0] + '種子'); }])];
     const step = Math.min(48 * U, (Math.min(height - 20, 600 * U) - 156 * U) / rows.length);
     rows.forEach((r, i) => btn('sd' + i, r[0], x + 14 * U, y + 18 * U + i * step, w - 28 * U, step - 7 * U, r[2], r[1] ? 'main' : 'off', 14 * U));
   });
@@ -3387,15 +3389,15 @@ function seedSheet() {
 const GROW = 30;
 function gardenSheet() {
   sheet('小羊的菜園', function (x, y, w) {
-    txt('種下種子，' + GROW + ' 秒後收成換金幣', x + w / 2, y - 4 * U, 13 * U, C.brown, CENTER, true);
+    txt('種下種子，' + GROW + ' 秒後收成換金幣和鑽石', x + w / 2, y - 4 * U, 13 * U, C.brown, CENTER, true);
     for (let i = 0; i < 4; i++) {
       const bx = x + (i % 2) * w / 2, by = y + 14 * U + Math.floor(i / 2) * 118 * U, p = store.garden[i];
       pbox(bx + 4 * U, by, w / 2 - 8 * U, 108 * U, '#d9a66c');
-      if (!p) { Object.keys(VEG).forEach((k, j) => btn('plant' + i + '_' + k, VEG[k][0] + ' ' + (store.seeds[k] || 0), bx + 10 * U + (j % 2) * (w / 4 - 9 * U), by + 14 * U + Math.floor(j / 2) * 44 * U, w / 4 - 13 * U, 36 * U, () => { if (!store.seeds[k]) return toast('沒有' + VEG[k][0] + '種子'); store.seeds[k]--; store.garden[i] = { k, at: Date.now() }; persist(); }, store.seeds[k] ? 'main' : 'off', 11.5 * U)); continue; }
+      if (!p) { Object.keys(VEG).forEach((k, j) => btn('plant' + i + '_' + k, VEG[k][0] + ' ' + (store.seeds[k] || 0), bx + 10 * U + (j % 2) * (w / 4 - 9 * U), by + 7 * U + Math.floor(j / 2) * 33 * U, w / 4 - 13 * U, 26 * U, () => { if (!store.seeds[k]) return toast('沒有' + VEG[k][0] + '種子'); store.seeds[k]--; store.garden[i] = { k, at: Date.now() }; persist(); }, store.seeds[k] ? 'main' : 'off', 11.5 * U)); continue; }
       const left = Math.ceil(GROW - (Date.now() - p.at) / 1000);
       txt(VEG[p.k][0], bx + w / 4, by + 28 * U, 15 * U, C.ink, CENTER, true);
       if (left > 0) txt('🌱 還要 ' + left + ' 秒', bx + w / 4, by + 66 * U, 13 * U, C.brown, CENTER, true);
-      else btn('harvest' + i, '收成 +' + VEG[p.k][2] + ' 金幣', bx + 14 * U, by + 52 * U, w / 2 - 28 * U, 40 * U, () => { store.coins += VEG[p.k][2]; store.garden[i] = null; persist(); toast(VEG[p.k][0] + '收成！'); }, 'blue', 13 * U);
+      else btn('harvest' + i, '收成 +' + PRODUCE[p.k][1] + ' 金幣 ' + PRODUCE[p.k][2] + ' 鑽石', bx + 14 * U, by + 52 * U, w / 2 - 28 * U, 40 * U, () => { store.coins += PRODUCE[p.k][1]; store.diamond += PRODUCE[p.k][2]; store.garden[i] = null; persist(); toast(VEG[p.k][0] + '收成！'); }, 'blue', 13 * U);
     }
   }, 440 * U);
 }
@@ -3562,7 +3564,6 @@ HELP.push(
    第六版：松山機場與四座島、淡水公車、日夜、全地區地圖
    ========================================================= */
 Object.assign(store, { night: false, barn: {}, shells: 0, smallFish: 0, ranch: { cow: 0, pig: 0, chicken: 0 }, lands: {} });
-AIR.push(['keelung', '基隆', 6], ['tainan', '台南', 10]);
 const ticketList0 = ticketList;
 ticketList = function (type) { return type === 'airBack' ? [['airport', '松山機場', 8]] : ticketList0(type); };
 const placeName0 = placeName;
@@ -3613,7 +3614,7 @@ Object.assign(NEWB, {
 Object.assign(BH, { terminal: 108, ctower: 120, lighthouse: 144, redfort: 74, bigfort: 84, confu: 74, oldshop: 78, banyan: 98, guard: 60, maingate: 78, jingsheng: 130, parkmap: 62, busstop: 58, stall: 56, crane: 110 });
 
 /* ---------- 可收成的蔬菜（菜寮、綠島牧場） ---------- */
-const PRODUCE = { carrot: ['紅蘿蔔', 1], cabbage: ['高麗菜', 2], tomato: ['番茄', 2], corn: ['玉米', 2], eggplant: ['茄子', 2], pumpkin: ['南瓜', 3] };
+const PRODUCE = { carrot: ['紅蘿蔔', 5, 3], cabbage: ['高麗菜', 10, 5], tomato: ['番茄', 10, 5], corn: ['玉米', 10, 5], eggplant: ['茄子', 10, 5], pumpkin: ['南瓜', 10, 5] };   // 每個的 [名稱, 金幣, 鑽石]
 const PLANTS = {}, FARMERS = {}; let pops = [];
 function plantBlock(place, x, y, w, h, veg) {
   R(x - 2, y - 2, w + 4, h + 4, C.brown); R(x, y, w, h, '#9c6a40');
@@ -3636,14 +3637,21 @@ function stepFarmers(place) {
   }
 }
 function produceText() { const a = Object.keys(PRODUCE).filter(k => store.barn[k]).map(k => PRODUCE[k][0] + ' ' + store.barn[k]); return a.length ? a.join('　') : '（目前沒有蔬菜）'; }
-function sellSheet(title, bonus, say) {
-  sheet(title, function (x, y, w) {
+function sellVeg(keys) {
+  let c = 0, d = 0; for (const k of keys) { const n = store.barn[k] || 0; c += n * PRODUCE[k][1]; d += n * PRODUCE[k][2]; }
+  if (!c) return toast('沒有蔬菜可以賣，先去菜田收成吧');
+  store.coins += c; store.diamond += d; for (const k of keys) store.barn[k] = 0; persist(); toast('賣出蔬菜！金幣 +' + c + '　鑽石 +' + d);
+}
+function sellRows(x, y, w, h) {
+  const keys = Object.keys(PRODUCE), step = Math.min(46 * U, h / (keys.length + 1)); let c = 0, d = 0;
+  keys.forEach((k, i) => { const n = store.barn[k] || 0, a = n * PRODUCE[k][1], b = n * PRODUCE[k][2]; c += a; d += b; btn('sell_' + k, PRODUCE[k][0] + ' × ' + n + '　→ ' + (n ? a : PRODUCE[k][1]) + ' 金幣 ' + (n ? b : PRODUCE[k][2]) + ' 鑽石' + (n ? '' : '／個'), x + 8 * U, y + i * step, w - 16 * U, step - 7 * U, () => sellVeg([k]), n ? 'main' : 'off', 14 * U); });
+  btn('sellall', '全部賣出 → ' + c + ' 金幣 ' + d + ' 鑽石', x + 8 * U, y + keys.length * step, w - 16 * U, step - 7 * U, () => sellVeg(keys), c ? 'blue' : 'off', 15 * U);
+}
+function sellSheet(title, say) {
+  sheet(title, function (x, y, w, h) {
     para(say, x, y - 8 * U, w, 12.5 * U, C.brown, CENTER, false, 18 * U);
-    txt('金幣 ' + store.coins, x + w / 2, y + 36 * U, 14 * U, C.orange, CENTER, true);
-    const keys = Object.keys(PRODUCE), step = Math.min(48 * U, (Math.min(height - 20, 600 * U) - 230 * U) / (keys.length + 1));
-    let total = 0;
-    keys.forEach((k, i) => { const n = store.barn[k] || 0, v = n * (PRODUCE[k][1] + bonus); total += v; btn('sell_' + k, PRODUCE[k][0] + ' × ' + n + '　→ ' + v + ' 金幣', x + 14 * U, y + 52 * U + i * step, w - 28 * U, step - 7 * U, () => { if (!n) return toast('沒有' + PRODUCE[k][0]); store.coins += v; store.barn[k] = 0; persist(); }, n ? 'main' : 'off', 14 * U); });
-    btn('sellall', '全部出貨 → ' + total + ' 金幣', x + 14 * U, y + 52 * U + keys.length * step, w - 28 * U, step - 7 * U, () => { if (!total) return toast('沒有蔬菜可以出貨'); store.coins += total; store.barn = {}; persist(); toast('出貨完成！'); }, total ? 'blue' : 'off', 15 * U);
+    txt('金幣 ' + store.coins + '　鑽石 ' + store.diamond, x + w / 2, y + 36 * U, 14 * U, C.orange, CENTER, true);
+    sellRows(x, y + 52 * U, w, h - 52 * U);
   });
 }
 function barnSheet() {
@@ -3662,8 +3670,8 @@ const BOX_TASK = task('sort', '蔬果裝箱', { coins: 4 }, { q: '蔬菜放左�
 
 /* 菜寮重新整理 */
 Object.assign(old('cailiao', 'f3'), { name: '豐收倉庫', act: () => barnSheet() });
-Object.assign(old('cailiao', 'h1'), { name: '阿嬤家（出貨口）', act: () => sellSheet('阿嬤家出貨口', 0, '阿嬤：辛苦啦！菜拿來給我，阿嬤跟你收。') });
-Object.assign(old('cailiao', 'h2'), { name: '叔叔家（出貨口）', act: () => sellSheet('叔叔家出貨口', 0, '叔叔：新鮮的菜我全部都收！') });
+Object.assign(old('cailiao', 'h1'), { name: '阿嬤家（出貨口）', act: () => sellSheet('阿嬤家出貨口', '阿嬤：辛苦啦！菜拿來給我，阿嬤跟你收。') });
+Object.assign(old('cailiao', 'h2'), { name: '叔叔家（出貨口）', act: () => sellSheet('叔叔家出貨口', '叔叔：新鮮的菜我全部都收！') });
 AREAS.cailiao.deco = () => {
   PLANTS.cailiao = [];
   const vs = ['cabbage', 'carrot', 'tomato', 'corn', 'eggplant', 'pumpkin'];
@@ -3691,7 +3699,7 @@ AREAS.songshan.list.push(atPos(B('toair', '松山機場', 'terminal', '', () => 
 
 /* ---------- 淡水公車 ---------- */
 const BUS = {
-  r27: { name: '紅27', col: '#d45a66', stops: [['tamsui', '淡水站'], ['beidan', '北淡水'], ['dusk', '黃昏市場'], ['tkupark', '淡江大學（停車場）']] },
+  r27: { name: '紅27', col: '#d45a66', stops: [['tamsui', '淡水站'], ['beidan', '北淡水'], ['dusk', '黃昏市場'], ['tkupark', '淡江大學（大門停車場）'], ['tku', '淡大校園（紅27停車場）']] },
   r28: { name: '紅28', col: '#5f83c4', stops: [['tamsui', '淡水站'], ['denggong', '鄧公里'], ['xuefu', '學府路口'], ['jingsheng', '淡江大學（驚聲大樓）']] }
 };
 function busSheet(key) {
@@ -3702,7 +3710,7 @@ function busSheet(key) {
       R2(x + 22 * U, yy, 5 * U, 62 * U, r.col); fill(here ? C.orange : C.cream); circle(x + 24 * U, yy + 25 * U, 17 * U);
       btn('bus_' + s[0], (i ? '第 ' + i + ' 站　' : '起點　') + s[1] + (here ? '（目前）' : ''), x + 46 * U, yy + 4 * U, w - 52 * U, 46 * U, () => { if (here) return toast('你就在這一站'); busTo(s[0]); }, here ? 'off' : 'main', 14 * U);
     });
-  }, 410 * U);
+  }, (140 + r.stops.length * 62) * U);
 }
 const stopSpot = (key, x, y) => bspot('stop' + key, BUS[key].name + '公車站', 'busstop', BUS[key].col, x, y, () => busSheet(key));
 AREAS.tamsui.list = AREAS.tamsui.list.filter(b => b.id !== 'bus');
@@ -3710,7 +3718,7 @@ AREAS.tamsui.list.push(atPos(B('bus27', '紅27公車站', 'busstop', BUS.r27.col
 Object.assign(old('tku', 'bus2'), { name: '公車站（紅27／紅28）', act: () => messageBox('公車站', '要搭哪一路公車？', '紅27', () => busSheet('r27'), ['紅28', () => busSheet('r28')]) });
 
 /* 空島：蓋房子、種田 */
-const BUILDS = { house: ['小木屋', 10, 0, '#b4503f'], home: ['小洋房', 15, 10, '#5f83c4'], stall: ['小攤位', 8, 8, '#57977a'], lighthouse: ['小燈塔', 30, 20, ''] };
+const BUILDS = { house: ['小木屋', 10, 0, '#b4503f'], home: ['小洋房', 15, 10, '#5f83c4'], stall: ['小攤位', 8, 8, '#57977a'], lighthouse: ['小燈塔', 30, 20, ''], pen: ['動物牧地', 6, 0, ''] };
 function land(p) { return store.lands[p] || (store.lands[p] = []); }
 function landSheet(p, i) {
   const q = land(p)[i];
@@ -3723,10 +3731,10 @@ function landSheet(p, i) {
   sheet('這塊空地要做什麼？', function (x, y, w) {
     txt('木頭 ' + store.wood + '　金幣 ' + store.coins, x + w / 2, y - 6 * U, 13 * U, C.brown, CENTER, true);
     const bw = (w - 10 * U) / 2;
-    Object.entries(BUILDS).forEach(([k, b], n) => { const ok = store.wood >= b[1] && store.coins >= b[2]; btn('bd_' + k, b[0] + '（木' + b[1] + (b[2] ? '・幣' + b[2] : '') + '）', x + (n % 2) * (bw + 10 * U), y + 12 * U + Math.floor(n / 2) * 48 * U, bw, 40 * U, () => { if (!ok) return toast('木頭或金幣不夠'); store.wood -= b[1]; store.coins -= b[2]; land(p)[i] = { b: k }; persist(); modal = null; sfx('chop'); }, ok ? 'main' : 'off', 13 * U); });
-    txt('種田（用種子，30 秒後收成）', x + w / 2, y + 128 * U, 13.5 * U, C.ink, CENTER, true);
-    Object.keys(VEG).forEach((k, n) => btn('sow_' + k, VEG[k][0] + '種子 ' + (store.seeds[k] || 0), x + (n % 2) * (bw + 10 * U), y + 146 * U + Math.floor(n / 2) * 48 * U, bw, 40 * U, () => { if (!store.seeds[k]) return toast('沒有種子，先到黃昏市場或菜寮買'); store.seeds[k]--; land(p)[i] = { v: k, at: Date.now() }; persist(); modal = null; }, store.seeds[k] ? 'blue' : 'off', 13 * U));
-  }, 420 * U);
+    Object.entries(BUILDS).forEach(([k, b], n) => { const ok = store.wood >= b[1] && store.coins >= b[2]; btn('bd_' + k, b[0] + '（木' + b[1] + (b[2] ? '・幣' + b[2] : '') + '）', x + (n % 2) * (bw + 10 * U), y + 10 * U + Math.floor(n / 2) * 44 * U, bw, 36 * U, () => { if (!ok) return toast('木頭或金幣不夠'); store.wood -= b[1]; store.coins -= b[2]; land(p)[i] = { b: k }; persist(); modal = null; sfx('chop'); if (k === 'pen') toast('你買的動物會來這裡散步'); }, ok ? 'main' : 'off', 13 * U); });
+    txt('種田（用種子，30 秒後收成）', x + w / 2, y + 156 * U, 13.5 * U, C.ink, CENTER, true);
+    Object.keys(VEG).forEach((k, n) => btn('sow_' + k, VEG[k][0] + '種子 ' + (store.seeds[k] || 0), x + (n % 2) * (bw + 10 * U), y + 172 * U + Math.floor(n / 2) * 44 * U, bw, 36 * U, () => { if (!store.seeds[k]) return toast('沒有種子，先到黃昏市場或菜寮買'); store.seeds[k]--; land(p)[i] = { v: k, at: Date.now() }; persist(); modal = null; }, store.seeds[k] ? 'blue' : 'off', 13 * U));
+  }, 442 * U);
 }
 function plotSpot(p, i, x, y) {
   return spot('land' + i, '空地 ' + (i + 1), x, y, 70, (px, py) => {
@@ -3778,12 +3786,17 @@ function beastPix(k, x, y) {
   else if (k === 'pig') { E(x - 2, y - 9, 11, 7, '#f4a6b4'); E(x + 9, y - 12, 6, 6, '#f4a6b4'); R(x + 12, y - 12, 5, 4, '#d45a66'); R(x + 9, y - 15, 2, 2, C.ink); R(x + 5, y - 20, 3, 4, '#d45a66'); R(x - 14, y - 12, 3, 2, '#d45a66'); for (const a of [-9, -3, 3, 7]) R(x + a, y - 4, 3, 4, '#d45a66'); }
   else { E(x, y - 7, 6, 5, C.white); E(x + 4, y - 12, 3, 3, C.white); R(x + 3, y - 17, 3, 3, '#d45a66'); R(x + 7, y - 12, 3, 2, C.orange); R(x + 4, y - 13, 1, 1, C.ink); R(x - 8, y - 10, 3, 4, C.cream2); R(x - 2, y - 2, 1, 3 - step, C.orange); R(x + 2, y - 2, 1, 2 + step, C.orange); }
 }
-function herd() {
-  const out = [];
-  for (const k of Object.keys(BEASTS)) for (let i = 0; i < 1 + Math.min(5, store.ranch[k] || 0); i++) {
-    const n = out.length, x = 272 + (n % 4) * 40 + Math.sin(T * 0.4 + n * 2) * 10, y = 424 + Math.floor(n / 4) * 30 + Math.cos(T * 0.3 + n) * 4;
-    out.push({ k, x, y, own: i > 0, id: k + i });
-  }
+/* 農民的地養農民的動物；自己買的動物住在「我的牧地」 */
+const FARM_PETS = {
+  lyudao: [['cow', 284, 436], ['pig', 330, 430], ['chicken', 372, 438], ['cow', 414, 434], ['pig', 296, 466], ['chicken', 344, 464], ['chicken', 396, 468]],
+  cailiao: [['chicken', 118, 786], ['pig', 160, 792], ['chicken', 196, 782], ['cow', 292, 790], ['chicken', 334, 782], ['pig', 372, 792]]
+};
+function herd(p) {
+  const out = (FARM_PETS[p || 'lyudao'] || []).map(([k, x, y], n) => ({ k, x: x + Math.sin(T * 0.4 + n * 2) * 9, y: y + Math.cos(T * 0.3 + n) * 3, own: false, id: 'farm' + n }));
+  if ((p || 'lyudao') !== 'lyudao') return out;
+  let n = 0;
+  for (const k of Object.keys(BEASTS)) for (let i = 1; i <= Math.min(5, store.ranch[k] || 0); i++, n++)
+    out.push({ k, x: MYLAND.x + 22 + (n % 5) * 33 + Math.sin(T * 0.4 + n * 2) * 7, y: MYLAND.y + 26 + Math.floor(n / 5) * 26 + Math.cos(T * 0.3 + n) * 3, own: true, id: k + i });
   return out;
 }
 const beastAt = {};
@@ -3792,11 +3805,11 @@ function ranchSheet() {
     txt('金幣 ' + store.coins + '　貝殼 ' + store.shells, x + w / 2, y - 4 * U, 13.5 * U, C.orange, CENTER, true);
     Object.entries(BEASTS).forEach(([k, b], i) => { const n = store.ranch[k] || 0, ok = store.coins >= b[1] && n < 5; btn('buyb_' + k, '買一隻' + b[0] + '　' + b[1] + ' 金幣（已有 ' + n + '）', x + 14 * U, y + 18 * U + i * 52 * U, w - 28 * U, 44 * U, () => { if (n >= 5) return toast('最多養 5 隻'); if (store.coins < b[1]) return toast('金幣不夠'); store.coins -= b[1]; store.ranch[k] = n + 1; persist(); toast('多了一隻' + b[0] + '！'); }, ok ? 'main' : 'off', 14 * U); });
     btn('shellsell', '12 顆貝殼 → 4 金幣', x + 14 * U, y + 180 * U, w - 28 * U, 44 * U, () => { if (store.shells < 12) return toast('貝殼不夠'); store.shells -= 12; store.coins += 4; persist(); }, store.shells >= 12 ? 'blue' : 'off', 14 * U);
-    para('自己買的動物每 60 秒可以點一下收成：牛 4、豬 3、雞 2 金幣。', x + 14 * U, y + 236 * U, w - 28 * U, 12.5 * U, C.brown, CENTER, false, 19 * U);
+    para('動物會住進「我的牧地」，每 60 秒點一下收成：\n牛 4、豬 3、雞 2 金幣。', x + 14 * U, y + 236 * U, w - 28 * U, 12.5 * U, C.brown, CENTER, false, 19 * U);
   }, 410 * U);
 }
 function tendBeast(b) {
-  if (!b.own) return toast('這是農場主人養的' + BEASTS[b.k][0] + '，到倉庫可以買自己的');
+  if (!b.own) return toast('這是農民養的' + BEASTS[b.k][0] + '。到牧場倉庫可以買自己的');
   const left = Math.ceil((beastAt[b.id] || 0) - T);
   if (left > 0) return toast('照顧好了，' + left + ' 秒後再來');
   beastAt[b.id] = T + 60; store.coins += BEASTS[b.k][2]; persist(); pops.push({ x: b.x, y: b.y - 20, t: T, s: '金幣+' + BEASTS[b.k][2] });
@@ -3863,7 +3876,7 @@ const ISLES = {
     return [bspot('tk', '機場售票櫃台', 'booth', '#86aee8', 160, 740, () => boothSheet('air')),
       bspot('gate', '登機口', 'airport', '', 320, 740, () => board('air')),
       bspot('snack', '機場商店', 'shop', '', 160, 640, () => go('shop', { id: 'cvs' })),
-      spot('guide', '航班看板', 320, 640, 62, (x, y) => { R(x - 34, y - 46, 68, 34, C.ink); for (let i = 0; i < 4; i++) { R(x - 29, y - 41 + i * 8, 34, 3, '#ffd95e'); R(x + 14, y - 41 + i * 8, 14, 3, '#7fc29b'); } R(x - 2, y - 12, 4, 12, C.stone); }, () => messageBox('航班看板', '國內航班：\n澎湖 12　綠島 12\n基隆 6　台南 10（金幣）\n先到售票櫃台買票，再到登機口。', '知道了', () => {})),
+      spot('guide', '航班看板', 320, 640, 62, (x, y) => { R(x - 34, y - 46, 68, 34, C.ink); for (let i = 0; i < 4; i++) { R(x - 29, y - 41 + i * 8, 34, 3, '#ffd95e'); R(x + 14, y - 41 + i * 8, 14, 3, '#7fc29b'); } R(x - 2, y - 12, 4, 12, C.stone); }, () => messageBox('航班看板', '國內航班：\n澎湖 12　綠島 12（金幣）\n基隆、台南請到台北車站搭高鐵\n先到售票櫃台買票，再到登機口。', '知道了', () => {})),
       bspot('back', '回松山站', 'arch', '', 240, 892, () => enterSub('songshan', 240, 290))];
   } },
 
@@ -3888,7 +3901,7 @@ const ISLES = {
     return [spot('sea', '大海釣魚', 240, 236, 40, () => {}, () => go('fishing')),
       mat('mat1', 140, 590, '#d45a66'), mat('mat2', 340, 590, '#5f83c4'), mat('mat3', 240, 660, '#57977a'),
       ...airSpots(760)];
-  }, walkers: [[120, 540], [330, 520], [200, 640], [360, 680], [150, 340], [320, 360]] },
+  } },
 
   lyudao: { title: '綠島', isle: true, build() {
     paintGround((x, y) => {
@@ -3903,14 +3916,17 @@ const ISLES = {
     plantBlock('lyudao', 270, 492, 76, 48, 'cabbage'); plantBlock('lyudao', 358, 492, 76, 48, 'carrot'); plantBlock('lyudao', 270, 552, 76, 48, 'tomato'); plantBlock('lyudao', 358, 552, 76, 48, 'corn');
     newFarmers('lyudao', [[308, 530], [396, 590]]);
     for (let x = 256; x <= 440; x += 16) for (const y of [392, 476]) { R(x, y - 12, 3, 14, '#8b5a36'); if (x < 430) R(x, y - 8, 16, 2, C.top); }
-    scatterTrees([[50, 800], [426, 640], [60, 640], [426, 800], [56, 480], [200, 540], [70, 900], [410, 900], [196, 690]]);
+    scatterTrees([[40, 790], [426, 640], [60, 640], [446, 806], [56, 480], [200, 540], [446, 912], [196, 690]]);
     for (const [x, y] of [[50, 330], [430, 300]]) palm(x, y);
     for (let i = 0; i < 6; i++) R(206, 222 + i * 8, 68, 7, i % 2 ? '#9c6a40' : '#8b5a36');
-    signText('海邊沙灘', 360, 262); signText('海邊牧場', 352, 376); signText('燈塔步道 ↑', 132, 738);
+    signText('海邊沙灘', 360, 262); signText('農民的牧場', 330, 376); signText('燈塔步道 ↑', 132, 738);
     areaSign(240, 808, '綠 島');
+    myLandGround();
     scatterShells('lyudao', 60, 262, 360, 72, 22);
     return [spot('sea', '海邊釣小魚', 240, 236, 40, () => {}, () => go('fishing')),
-      bspot('light', '綠島燈塔', 'lighthouse', '', 112, 396, () => messageBox('綠島燈塔', '走到燈塔了！要在這裡合照嗎？', '合照', () => exhibitPhoto('綠島燈塔', 'lighthouse', '', store.night), ['看海', () => {}])),
+      bspot('light', '綠島高塔（上塔看海）', 'lighthouse', '', 112, 396, () => messageBox('綠島高塔', '高塔裡有樓梯可以爬到塔頂，看整片太平洋！', '上塔看海', () => go('tower'), ['在塔下合照', () => exhibitPhoto('綠島高塔', 'lighthouse', '', store.night)])),
+      bspot('exch', '綠島交易所', 'exchange', '', 344, 918, () => exchangeSheet()),
+      spot('myland', '我的牧地', 136, 846, 36, () => {}, () => myLandSheet()),
       bspot('ware', '牧場倉庫', 'farm', '', 400, 384, () => ranchSheet()),
       bspot('fresh', '生鮮農場', 'stall', '#5f83c4', 340, 680, () => freshSheet()),
       ...airSpots(760)];
@@ -3934,7 +3950,7 @@ const ISLES = {
       npc('fb', '外國商人 Leo', 'foreignB', 186, 470, () => foreignSheet('Leo', 'Leo：小魚很新鮮，我要帶上船！')),
       bspot('ship_task', '漁港出貨', 'stall', '#5f83c4', 320, 590, () => go('task', { t: task('sort', '漁獲出貨', { coins: 5 }, { q: '漁獲放左邊，貨箱放右邊', a: ['冰櫃', ['fishIcon']], b: ['貨船', ['crate']] }), back: ['map', {}] })),
       bspot('market', '基隆魚市場', 'fishmarket', '', 140, 640, () => go('shop', { id: 'fish' })),
-      ...airSpots(760), ...hsrSpots(892)];
+      ...hsrSpots(892)];
   } },
 
   tainan: { title: '台南古都', isle: true, build() {
@@ -3946,7 +3962,7 @@ const ISLES = {
     for (const x of [72, 408]) for (const y of [350, 500, 780]) house(x, y, '#b4503f');
     areaSign(240, 744, '台南古都');
     return [...TN.map(([id, name, style, col, info, t, x, y]) => bspot(id, name, style, col, x, y, () => messageBox(name, info, '合照', () => exhibitPhoto(name, style, col, store.night), t ? ['闖關任務', () => go('task', { t, back: ['map', {}] })] : ['離開', () => {}]))),
-      ...airSpots(850), ...hsrSpots(892)];
+      ...hsrSpots(892)];
   } },
 
   beidan: { title: '北淡水', build() { return emptyIsle('beidan', '北淡水', 'r27', C.grass); } },
@@ -3957,7 +3973,7 @@ const ISLES = {
     for (const y of [330, 480, 630, 790]) stringLights(70, y, 410);
     g.globalAlpha = 0.14; R(0, 0, WW, WH, '#ff7a3a'); g.globalAlpha = 1;
     areaSign(240, 808, '黃昏市場');
-    return [bspot('mveg', '蔬菜收購攤', 'stall', '#57977a', 150, 700, () => sellSheet('黃昏市場收購', 1, '老闆：傍晚的行情好，每個多給你 1 金幣！')),
+    return [bspot('mveg', '蔬菜收購攤', 'stall', '#57977a', 150, 700, () => sellSheet('黃昏市場收購', '老闆：剛採的最新鮮，我全部都收！')),
       bspot('mseed', '種子攤', 'stall', '#d68a47', 330, 700, () => seedSheet()),
       bspot('mtrade', '雜貨交換攤', 'stall', '#8b6fae', 150, 560, () => tradeSheet('黃昏市場交換', [...WOOD_DEALS, ...ORE_DEALS])),
       bspot('mfood', '熟食攤', 'booth', '#d45a66', 330, 560, () => go('shop', { id: 'raohe' })),
@@ -4079,8 +4095,8 @@ drawWorld = function (cx, cy) {
   for (const q of PLANTS[p] || []) { const x = q.x - cx, y = q.y - cy; if (x < -9 || y < -9 || x > vw + 9 || y > vh + 9) continue; if (T >= q.at) vegPix(q.veg, x, y, 0.75); else { R(x, y, 2, 3, C.leaf); R(x - 2, y, 2, 2, C.leaf2); R(x + 2, y, 2, 2, C.leaf2); } }
   for (const f of FARMERS[p] || []) person(f.who, f.x - cx, f.y - cy);
   for (const s of SHELLS[p] || []) if (T >= s.at) { shellPix(s.x - cx, s.y - cy, s.c); if (Math.sin(T * 3 + s.x) > 0.85) R(s.x - cx + 4, s.y - cy - 8, 2, 2, C.white); }
-  if (p === 'lyudao') for (const b of herd()) { beastPix(b.k, b.x - cx, b.y - cy); if (b.own && T >= (beastAt[b.id] || 0)) itemPix('star', b.x - cx, b.y - cy - 32, 0.5); }
-  if (ISLES[p] && ISLES[p].walkers) drawWalkers(p, cx, cy);
+  if (FARM_PETS[p]) for (const b of herd(p)) { beastPix(b.k, b.x - cx, b.y - cy); if (b.own && T >= (beastAt[b.id] || 0)) itemPix('star', b.x - cx, b.y - cy - 32, 0.5); }
+  drawTown(p, cx, cy);
   if (p === 'airport') for (let i = 0; i < 2; i++) { const u = (T * 0.07 + i * 0.5) % 1, y = i ? 450 : 330, lift = u > 0.6 ? (u - 0.6) * 220 : 0; parkedPlane(Math.round((i ? 1 - u : u) * 620 - 70 - cx), Math.round(y - lift - cy), 1.1); }
   if (p === 'keelung') for (let i = 0; i < 6; i++) { const x = 266 + (i * 33 + T * 18) % 180; itemPix('crate', x - cx, 514 - cy, 0.9); }
   if (p === 'ntuh') drawCall(cx, cy);
@@ -4121,7 +4137,7 @@ SCENES.map.ui = function () {
   const tap = (id, x, y, r, fn) => { const sx = (x - c.x) * PX, sy = (y - c.y) * PX; if (sx > 0 && sx < width && sy > 0 && sy < height) low.push({ id, x: sx - r * PX, y: sy - r * PX, w: r * 2 * PX, h: r * 2 * PX, fn }); };
   (PLANTS[p] || []).forEach((q, i) => { if (T >= q.at) tap('veg' + i, q.x, q.y, 8, () => harvest(q, true)); });
   (SHELLS[p] || []).forEach((s, i) => { if (T >= s.at) tap('shell' + i, s.x, s.y - 2, 10, () => pickShell(s)); });
-  if (p === 'lyudao') herd().forEach(b => tap('beast_' + b.id, b.x, b.y - 10, 13, () => tendBeast(b)));
+  if (FARM_PETS[p]) herd(p).forEach(b => tap('beast_' + b.id, b.x, b.y - 10, 13, () => tendBeast(b)));
   buttons.unshift(...low);
   nightBtn(226 * U, 100 * U, 58 * U);
   if (p === 'cailiao' || p === 'lyudao') { pbox(width - 170 * U, 140 * U, 160 * U, 28 * U, C.cream); txt('倉庫蔬菜 ' + Object.values(store.barn).reduce((a, b) => a + b, 0), width - 90 * U, 154 * U, 12 * U, C.ink, CENTER, true); }
@@ -4222,7 +4238,7 @@ SCENES.indoor.paint = function () {
 
 /* ---------- 全部地區地圖 ---------- */
 const MAPS = [
-  ['台灣全圖', [['基隆港', 0.72, 0.07, 'keelung', '台北車站搭高鐵，或松山機場搭飛機'], ['淡水', 0.42, 0.09, 'tamsui', '搭捷運到淡水站'], ['台北市區', 0.6, 0.19, 'main', '搭捷運；看「台北捷運」分頁'], ['松山機場', 0.82, 0.28, 'airport', '捷運松山站裡走到上方'], ['解憂山', 0.45, 0.33, 'mt', '遊戲起點'], ['淡江之城', 0.2, 0.22, 'city', '解憂山頂小木屋買船票'], ['澎湖', 0.14, 0.58, 'penghu', '松山機場搭飛機'], ['台南古都', 0.36, 0.72, 'tainan', '高鐵或飛機'], ['綠島', 0.82, 0.76, 'lyudao', '松山機場搭飛機']]],
+  ['台灣全圖', [['基隆港', 0.72, 0.07, 'keelung', '台北車站搭高鐵'], ['淡水', 0.42, 0.09, 'tamsui', '搭捷運到淡水站'], ['台北市區', 0.6, 0.19, 'main', '搭捷運；看「台北捷運」分頁'], ['松山機場', 0.82, 0.28, 'airport', '捷運松山站裡走到上方'], ['解憂山', 0.45, 0.33, 'mt', '遊戲起點'], ['淡江之城', 0.2, 0.22, 'city', '解憂山頂小木屋買船票'], ['澎湖', 0.14, 0.58, 'penghu', '松山機場搭飛機'], ['台南古都', 0.36, 0.72, 'tainan', '台北車站搭高鐵'], ['綠島', 0.82, 0.76, 'lyudao', '松山機場搭飛機']]],
   ['台北捷運', [['淡水站', 0.16, 0.08, 'tamsui'], ['士林站', 0.3, 0.2, 'shilin'], ['兒童新樂園', 0.74, 0.12, 'kidland'], ['菜寮站', 0.16, 0.38, 'cailiao'], ['台北車站', 0.46, 0.38, 'main'], ['松山站', 0.78, 0.38, 'songshan'], ['松山機場', 0.82, 0.23, 'airport'], ['行天宮站', 0.52, 0.27, 'xingtian'], ['板橋站', 0.16, 0.58, 'banqiao'], ['台大醫院站', 0.46, 0.53, 'ntuh'], ['大安站', 0.7, 0.66, 'daan'], ['動物園站', 0.7, 0.8, 'zoo'], ['動物園深處', 0.7, 0.93, 'zoo2'], ['淡江之城', 0.22, 0.8, 'city'], ['村莊樹林', 0.22, 0.93, 'forest']]],
   ['淡水公車', [['淡水站', 0.5, 0.06, 'tamsui'], ['紅27 北淡水', 0.25, 0.27, 'beidan'], ['黃昏市場', 0.25, 0.49, 'dusk'], ['淡大停車場', 0.25, 0.71, 'tkupark'], ['紅28 鄧公里', 0.75, 0.27, 'denggong'], ['學府路口', 0.75, 0.49, 'xuefu'], ['驚聲大樓', 0.75, 0.71, 'jingsheng'], ['淡江大學校園', 0.5, 0.92, 'tku']]]
 ];
@@ -4251,10 +4267,1555 @@ lambMenu = function () {
 };
 
 HELP.push(
-  ['機場與島嶼', '捷運松山站上方可以走進松山機場，先在售票櫃台買票，再到登機口。可以飛到澎湖、綠島、基隆、台南。'],
+  ['機場與島嶼', '捷運松山站上方可以走進松山機場，先在售票櫃台買票，再到登機口。可以飛到澎湖、綠島。基隆和台南要到台北車站搭高鐵。'],
   ['公車與蓋建築', '淡水站有紅27、紅28公車。北淡水和鄧公里的空地可以蓋建築或種田。'],
   ['收成與日夜', '菜寮和綠島的蔬菜點一下就收成，貝殼點一下或走過去就撿到。地圖上方的按鈕可以切換白天和夜晚，澎湖夜晚有煙火。']
 );
+
+/* =========================================================
+   第七版（一）：小遊戲。每一款玩法分開寫，畫面用同一套像素畫風
+   畫布固定 150×150，art() 裡用 R/E/spr 畫圖，tap() 收到畫布座標
+   ========================================================= */
+let lastTap = { x: 0, y: 0 };
+const onUp7 = onUp;
+onUp = function (e) { if (pointers[e.pointerId]) lastTap = pos(e); onUp7(e); };
+const GW = 150;
+let gameBuf = null;
+function cap(s, x, y, c, size) { g.font = 'bold ' + (size || 10) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = c || C.ink; g.fillText(s, Math.round(x), Math.round(y)); }
+const holding = id => Object.values(pointers).some(p => p.id === id);
+const pick = a => a[ri(a.length)];
+
+function mini(id, done) {
+  const G = GAMES[id]; let s;
+  const start = () => {
+    s = { t: 0, over: null, msg: '' };
+    s.win = m => { if (s.over) return; s.over = 'win'; s.msg = m || '成功了！'; store.coins += G.coin || 3; persist(); sfx('win'); if (done) done(true); };
+    s.lose = m => { if (s.over) return; s.over = 'lose'; s.msg = m || '差一點點～'; };
+    G.init(s);
+  };
+  start();
+  modal = { closable: true, game: id, get s() { return s; }, key(d) { if (!s.over && G.key) G.key(s, d); }, draw() {
+    if (!s.over) { s.t += DT; if (G.step) G.step(s); }
+    fill(20, 32, 36, 170); rect(0, 0, width, height);
+    const w = Math.min(width - 16, 460 * U), h = Math.min(height - 12, 660 * U), x = width / 2 - w / 2, y = height / 2 - h / 2;
+    panel(x, y, w, h);
+    titleChip(G.t, width / 2, y + 10 * U, Math.min(w - 30 * U, 260 * U), 34 * U, 17 * U);
+    const hl = para(G.h, x + 16 * U, y + 52 * U, w - 32 * U, 12.5 * U, C.brown, CENTER, false, 18 * U);
+    const top = y + 58 * U + hl, ctrl = 62 * U, side = Math.min(w - 24 * U, y + h - 54 * U - ctrl - top);
+    const ax = width / 2 - side / 2, k = side / GW;
+    if (!gameBuf) gameBuf = makeBuf(GW, GW);
+    const main = g; g = gameBuf.ctx; R(0, 0, GW, GW, C.cream2); G.art(s); g = main;
+    pbox(ax - 4 * U, top - 4 * U, side + 8 * U, side + 8 * U, C.brown);
+    blit(gameBuf.cv, ax, top, side, side);
+    if (!s.over && G.tap) buttons.push({ id: 'area', x: ax, y: top, w: side, h: side, fn: () => G.tap(s, (lastTap.x - ax) / k, (lastTap.y - top) / k) });
+    const cy = top + side + 12 * U;
+    if (!s.over) {
+      const list = G.pads ? G.pads(s) : [], bw = (w - 24 * U) / (list.length || 1);
+      list.forEach((b, i) => btn(b[0], b[1], x + 12 * U + i * bw + 2, cy, bw - 4, 46 * U, b[2] || (() => {}), b[3] || 'main', 14 * U));
+    } else {
+      txt(s.msg + (s.over === 'win' ? '　金幣 +' + (G.coin || 3) : ''), width / 2, cy + 10 * U, 14 * U, s.over === 'win' ? '#4aa88a' : '#e07090', CENTER, true);
+      btn('gagain', '再玩一次', width / 2 - 110 * U, cy + 24 * U, 220 * U, 34 * U, start, 'blue', 14 * U);
+    }
+    btn('close', '離開遊戲', width / 2 - 70 * U, y + h - 46 * U, 140 * U, 36 * U, () => modal = null, 'soft', 14 * U);
+  } };
+}
+
+/* 照順序點（洗手、換衛生棉共用版面，內容不同） */
+function orderGame(title, help, steps) {
+  return { t: title, h: help, init(s) { s.order = shuffle(steps.map((_, i) => i)); s.n = 0; s.bad = 0; },
+    art(s) { s.order.forEach((v, k) => { const col = k % 2, row = Math.floor(k / 2), x = 6 + col * 72, y = 6 + row * 36, done = v < s.n; R(x, y, 66, 30, C.brown); R(x + 2, y + 2, 62, 26, done ? '#b6f0c2' : C.cream); cap(steps[v], x + 33, y + 15, C.ink, 9.5); if (done) cap(String(v + 1), x + 8, y + 8, '#4aa88a', 9); }); },
+    tap(s, x, y) { const k = Math.floor((y - 6) / 36) * 2 + (x > 76 ? 1 : 0), v = s.order[k]; if (v === undefined || v < s.n) return; if (v === s.n) { s.n++; sfx('tap'); if (s.n === steps.length) s.win('順序完全正確！'); } else { s.bad++; if (s.bad >= 3) s.lose('順序是：' + steps.join('→')); else toast('還不是這一步喔'); } } };
+}
+/* 翻牌配對 */
+function pairGame(title, help, pairs) {
+  return { t: title, h: help, init(s) { s.cards = shuffle(pairs.flatMap((p, i) => [{ i, v: p[0] }, { i, v: p[1] }])); s.open = []; s.wait = 0; s.got = []; s.left = 75; },
+    step(s) { s.left -= DT; if (s.left <= 0) s.lose('時間到'); if (s.wait > 0) { s.wait -= DT; if (s.wait <= 0) s.open = []; } },
+    art(s) { const n = s.cards.length, cols = 4, rows = Math.ceil(n / cols), h = 134 / rows; s.cards.forEach((c, k) => { const x = 3 + (k % cols) * 37, y = 3 + Math.floor(k / cols) * h, up = s.open.includes(k) || s.got.includes(c.i); R(x, y, 33, h - 4, C.brown); R(x + 2, y + 2, 29, h - 8, up ? C.cream : C.orange); if (up) { if (SPR[c.v] || c.v.startsWith('@')) itemPix(c.v.replace('@', ''), x + 16, y + h / 2 - 2, 1); else cap(c.v, x + 16, y + h / 2 - 2, C.ink, c.v.length > 3 ? 8 : 10); } else { E(x + 16, y + h / 2 - 2, 6, 6, C.cream2); } }); cap('剩 ' + Math.ceil(s.left) + ' 秒', 75, 144, C.brown, 10); },
+    tap(s, x, y) { if (s.wait > 0 || y > 137) return; const h = 134 / Math.ceil(s.cards.length / 4), k = Math.floor((y - 3) / h) * 4 + constrain(Math.floor((x - 3) / 37), 0, 3), c = s.cards[k]; if (!c || s.got.includes(c.i) || s.open.includes(k)) return; s.open.push(k); sfx('tap'); if (s.open.length === 2) { if (s.cards[s.open[0]].i === c.i) { s.got.push(c.i); s.open = []; if (s.got.length === pairs.length) s.win('全部配對成功！'); } else s.wait = 0.8; } } };
+}
+/* 照著單子拿（先記住，再挑出來） */
+function trayGame(title, help, items, names, n) {
+  return { t: title, h: help, init(s) { s.want = shuffle(items.map((_, i) => i)).slice(0, n); s.got = []; s.round = 0; },
+    art(s) { const show = s.t < 3.2; R(8, 6, 134, 44, C.brown); R(10, 8, 130, 40, C.cream); if (show) s.want.forEach((v, i) => { itemPix(items[v], 30 + i * (100 / Math.max(1, n - 1)) * 0.9, 24, 1); cap(names[v], 30 + i * (100 / Math.max(1, n - 1)) * 0.9, 40, C.ink, 8); }); else cap('單子收起來了！挑出 ' + n + ' 樣', 75, 28, C.brown, 10);
+      items.forEach((it, i) => { const x = 8 + (i % 4) * 34, y = 58 + Math.floor(i / 4) * 44, on = s.got.includes(i); R(x, y, 31, 38, C.brown); R(x + 2, y + 2, 27, 34, on ? '#b6f0c2' : C.cream); itemPix(it, x + 15, y + 16, 1); cap(names[i], x + 15, y + 31, C.ink, 8); }); },
+    tap(s, x, y) { if (s.t < 3.2) return; const i = Math.floor((y - 58) / 44) * 4 + constrain(Math.floor((x - 8) / 34), 0, 3); if (y < 58 || i >= items.length || s.got.includes(i)) return; if (!s.want.includes(i)) return s.lose('拿錯了：' + names[i]); s.got.push(i); sfx('tap'); if (s.got.length === n) s.win('都拿對了！'); } };
+}
+/* 打字拼單字 */
+function spellGame(title, help, words) {
+  const set = s => { const w = s.list[s.n]; s.word = w[0]; s.zh = w[1]; s.keys = shuffle(w[0].split('')); s.used = []; s.typed = ''; };
+  return { t: title, h: help, init(s) { s.list = shuffle(words.slice()).slice(0, 3); s.n = 0; s.left = 45; set(s); },
+    step(s) { s.left -= DT; if (s.left <= 0) s.lose('時間到'); },
+    art(s) { R(14, 8, 122, 76, C.ink); R(18, 12, 114, 68, '#2c3a5c'); cap(s.zh, 75, 30, '#fff3a8', 14); cap((s.typed + '_'.repeat(s.word.length - s.typed.length)).split('').join(' '), 75, 58, C.white, 13); cap('第 ' + (s.n + 1) + '/3 題　' + Math.ceil(s.left) + ' 秒', 75, 92, C.brown, 10);
+      s.keys.forEach((c, i) => { const x = 6 + (i % 6) * 23.5, y = 102 + Math.floor(i / 6) * 23; if (!s.used.includes(i)) { R(x, y, 21, 20, C.brown); R(x + 2, y + 2, 17, 15, C.white); cap(c, x + 10.5, y + 10, C.ink, 12); } }); },
+    tap(s, x, y) { if (y < 102) return; const i = Math.floor((y - 102) / 23) * 6 + constrain(Math.floor((x - 6) / 23.5), 0, 5); if (i >= s.keys.length || s.used.includes(i)) return; if (s.keys[i] !== s.word[s.typed.length]) { s.typed = ''; s.used = []; return toast('順序不對，重拼一次'); } s.typed += s.keys[i]; s.used.push(i); sfx('tap'); if (s.typed === s.word) { s.n++; if (s.n === 3) s.win('三個單字都拼對了！'); else set(s); } } };
+}
+
+const GAMES = {
+  vision: { t: '視力測驗', h: '看 E 的缺口朝哪邊，按下面的方向。這只是遊戲，不能當成真正的檢查。',
+    init(s) { s.n = 0; s.ok = 0; s.d = ri(4); },
+    art(s) { R(30, 6, 90, 124, C.brown); R(34, 10, 82, 116, C.white); const size = [40, 32, 26, 20, 16, 13, 10, 8][s.n] || 8, cx = 75, cy = 68, u = size / 5; g.save(); g.translate(cx, cy); g.rotate([0, PI / 2, PI, -PI / 2][s.d]); R(-size / 2, -size / 2, u, size, C.ink); for (const k of [0, 2, 4]) R(-size / 2, -size / 2 + k * u, size, u, C.ink); g.restore(); cap('第 ' + Math.min(8, s.n + 1) + ' / 8 題', 75, 141, C.brown); drawLamb(16, 144, 1, 'r', 0); },
+    pads(s) { const go_ = d => { if (d === s.d) { s.ok++; sfx('tap'); } s.n++; if (s.n >= 8) { const v = ['0.1', '0.2', '0.3', '0.5', '0.6', '0.8', '1.0', '1.2', '1.5'][s.ok]; (s.ok >= 5 ? s.win : s.lose)('答對 ' + s.ok + ' 題，遊戲視力 ' + v); } else { let d2 = ri(4); if (d2 === s.d) d2 = (d2 + 1) % 4; s.d = d2; } }; return [['ve3', '←', () => go_(2)], ['ve4', '↑', () => go_(3)], ['ve2', '↓', () => go_(1)], ['ve1', '→', () => go_(0)]]; } },
+  bp: { t: '量血壓', h: '按住「充氣」讓指針上升，在綠色區放開。連續量準 2 次。',
+    init(s) { s.p = 0; s.was = false; s.n = 0; s.zone = 60 + ri(30); },
+    step(s) { const h = holding('bphold'); if (h) s.p = Math.min(110, s.p + 45 * DT); else if (s.was) { if (Math.abs(s.p - s.zone) <= 8) { s.n++; sfx('get'); if (s.n === 2) s.win('量得很準！'); else s.zone = 40 + ri(55); } else s.lose(s.p > s.zone ? '充太多了' : '充得不夠'); s.p = 0; } s.was = h; },
+    art(s) { E(75, 72, 62, 62, C.brown); E(75, 72, 58, 58, C.white); const A = v => PI * 0.75 + v / 110 * PI * 1.5; for (let v = s.zone - 8; v <= s.zone + 8; v++) E(75 + Math.cos(A(v)) * 48, 72 + Math.sin(A(v)) * 48, 4, 4, '#7fc29b'); for (let v = 0; v <= 110; v += 10) E(75 + Math.cos(A(v)) * 48, 72 + Math.sin(A(v)) * 48, 1, 1, C.ink); LINE(75, 72, 75 + Math.cos(A(s.p)) * 42, 72 + Math.sin(A(s.p)) * 42, '#d45a66', 3); E(75, 72, 5, 5, C.ink); cap('量準 ' + s.n + '/2', 75, 100, C.brown); R(20, 136, 40, 10, '#86aee8'); },
+    pads: () => [['bphold', '按住充氣', null, 'blue']] },
+  wash: orderGame('洗手七步驟', '照「內、外、夾、弓、大、立、腕」的順序點。', ['搓手心', '搓手背', '搓指縫', '搓指背', '轉大拇指', '立起指尖', '洗手腕']),
+  padchange: orderGame('更換衛生棉', '照正確順序點，換得乾淨又舒服。', ['先洗手', '撕下舊衛生棉', '捲好包起來', '丟進垃圾桶', '貼上新的', '再洗手一次']),
+  shell: { t: '找奶瓶', h: '記住奶瓶在哪個杯子，換完位置後點它。連對 3 次。',
+    init(s) { s.n = 0; this.round(s); },
+    round(s) { s.pos = [0, 1, 2]; s.ball = ri(3); s.swaps = 4 + s.n * 2; s.k = 0; s.a = null; s.wait = 1.2; s.ask = false; s.show = null; },
+    step(s) { if (s.show !== null) { s.wait -= DT; if (s.wait <= 0) { if (s.n >= 3) s.win('眼力超好！'); else GAMES.shell.round(s); } return; } if (s.wait > 0) { s.wait -= DT; return; } if (!s.a) { if (s.k >= s.swaps) { s.ask = true; return; } const i = ri(3), j = (i + 1 + ri(2)) % 3; s.a = [i, j, 0]; } s.a[2] += DT * (2.4 + s.n * 0.6); if (s.a[2] >= 1) { const [i, j] = s.a, t = s.pos[i]; s.pos[i] = s.pos[j]; s.pos[j] = t; s.a = null; s.k++; } },
+    art(s) { R(0, 100, 150, 50, C.pink); for (let c = 0; c < 3; c++) { let x = 30 + s.pos[c] * 45, y = 92; if (s.a && (s.a[0] === c || s.a[1] === c)) { const o = s.a[0] === c ? s.a[1] : s.a[0]; x = lerp(x, 30 + s.pos[o] * 45, s.a[2]); y += Math.sin(s.a[2] * PI) * (s.a[0] === c ? -16 : 16); } const up = (s.k === 0 && s.wait > 0 && c === s.ball) || s.show !== null && c === s.ball; if (up) { R(x - 5, y - 4, 10, 18, C.white); R(x - 3, y - 9, 6, 6, '#e8c078'); } const yy = up ? y - 34 : y; for (let i = 0; i < 22; i++) R(x - 10 - i * 0.3, yy - 8 + i, 20 + i * 0.6, 1, i % 6 ? '#86aee8' : C.white); } cap(s.ask && s.show === null ? '奶瓶在哪裡？' : '看好囉…', 75, 24, C.ink, 12); cap('答對 ' + s.n + '/3', 75, 140, C.ink); },
+    tap(s, x) { if (!s.ask || s.show !== null) return; const slot = constrain(Math.floor((x - 7) / 45), 0, 2); s.show = slot; s.wait = 1.1; if (s.pos[s.ball] === slot) { s.n++; sfx('get'); } else s.lose('不是這個喔'); } },
+  pop: { t: '戳氣球', h: '只戳上面指定顏色的氣球，戳到 8 顆。戳錯 3 次就結束。',
+    init(s) { s.c = ri(4); s.n = 0; s.bad = 0; s.list = []; s.next = 0; },
+    step(s) { s.next -= DT; if (s.next <= 0) { s.next = 0.4; s.list.push({ x: 14 + ri(122), y: 168, c: Math.random() < 0.4 ? s.c : ri(4), v: 26 + ri(22) }); } s.list.forEach(b => b.y -= b.v * DT); s.list = s.list.filter(b => b.y > -20); },
+    art(s) { R(0, 0, 150, 150, '#cfe6f4'); const col = ['#d45a66', '#5f83c4', '#ffd95e', '#57977a']; for (const b of s.list) { E(b.x, b.y, 10, 12, col[b.c]); E(b.x - 3, b.y - 4, 2, 3, C.white); LINE(b.x, b.y + 12, b.x + 3, b.y + 22, C.ink, 1); } R(0, 0, 150, 18, C.cream); E(20, 9, 6, 6, col[s.c]); cap('戳這個顏色　' + s.n + '/8　失誤 ' + s.bad, 86, 9, C.ink, 9); },
+    tap(s, x, y) { const i = s.list.findIndex(b => Math.hypot(b.x - x, b.y - y) < 15); if (i < 0) return; const b = s.list.splice(i, 1)[0]; if (b.c === s.c) { s.n++; sfx('tap'); if (s.n >= 8) s.win(); } else if (++s.bad >= 3) s.lose('戳錯太多次'); } },
+  drip: { t: '點滴節拍', h: '水滴落進圓圈時按「滴！」。命中 6 次，最多漏 3 次。',
+    init(s) { s.y = 20; s.v = 55; s.n = 0; s.bad = 0; },
+    step(s) { s.y += s.v * DT; if (s.y > 128) this.miss(s); }, miss(s) { s.y = 20; s.v = 45 + ri(50); if (++s.bad > 3) s.lose('漏太多滴了'); },
+    art(s) { R(58, 0, 34, 18, '#a8d8ff'); R(72, 18, 6, 8, C.stone); E(75, 106, 13, 13, '#7fc29b'); E(75, 106, 10, 10, C.cream2); E(75, s.y, 5, 6, '#5f83c4'); TRI(75, s.y - 12, 4, 7, '#5f83c4'); cap('命中 ' + s.n + '/6　漏 ' + s.bad + '/3', 75, 140, C.brown); person('nurse', 24, 134); },
+    pads(s) { return [['dr', '滴！', () => { if (Math.abs(s.y - 106) < 11) { s.n++; sfx('tap'); s.y = 20; s.v = 45 + ri(50); if (s.n >= 6) s.win('節奏很穩！'); } else GAMES.drip.miss(s); }, 'blue']]; }, key(s, d) { if (d === 'ok') this.pads(s)[0][2](); } },
+  height: { t: '排身高', h: '健檢排隊！從最矮點到最高。',
+    init(s) { s.kids = shuffle([1, 2, 3, 4, 5].map(i => ({ h: 1 + i * 0.28, who: pick(['boyA', 'girlA', 'boyB', 'girlB', 'boyC', 'girlC']) }))); s.n = 0; s.done = []; },
+    art(s) { R(0, 118, 150, 32, '#cdbfa8'); for (let y = 20; y < 118; y += 14) R(0, y, 150, 1, C.cream); s.kids.forEach((k, i) => { const x = 16 + i * 29.5; spr(k.who, x, 120, k.h); if (s.done.includes(i)) { E(x, 134, 8, 8, '#7fc29b'); cap(String(s.done.indexOf(i) + 1), x, 134, C.white); } }); },
+    tap(s, x) { const i = constrain(Math.floor((x - 2) / 29.5), 0, 4); if (s.done.includes(i)) return; const min = Math.min(...s.kids.filter((_, j) => !s.done.includes(j)).map(k => k.h)); if (s.kids[i].h > min + 0.01) return s.lose('還有更矮的同學'); s.done.push(i); sfx('tap'); if (s.done.length === 5) s.win('排得整整齊齊！'); } },
+  hoop: { t: '投籃機', h: '力量條跑到綠色區、籃框也在中間附近時按「投籃」。6 球進 3 球。',
+    init(s) { s.p = 0; s.dir = 1; s.n = 0; s.ball = null; s.shot = 0; },
+    step(s) { if (!s.ball) { s.p += s.dir * DT * 1.3; if (s.p > 1) { s.p = 1; s.dir = -1; } if (s.p < 0) { s.p = 0; s.dir = 1; } } else { s.ball.t += DT * 1.6; if (s.ball.t >= 1) { if (s.ball.ok) { s.n++; sfx('get'); } s.ball = null; s.shot++; if (s.n >= 3) s.win('神射手！'); else if (s.shot >= 6) s.lose('只進 ' + s.n + ' 球'); } } },
+    hx(s) { return 75 + Math.sin(s.t * 1.1) * 40; },
+    art(s) { R(0, 0, 150, 150, '#cfe6f4'); R(0, 126, 150, 24, '#d68a47'); const hx = this.hx(s); R(hx - 22, 16, 44, 30, C.white); R(hx - 8, 28, 16, 12, '#d45a66'); R(hx - 6, 30, 12, 8, C.white); R(hx - 12, 46, 24, 3, C.orange); for (let i = -10; i <= 10; i += 5) LINE(hx + i, 49, hx + i * 0.6, 62, C.stone, 1); let bx = 75, by = 116; if (s.ball) { const t = s.ball.t; bx = lerp(75, s.ball.x, t); by = lerp(116, s.ball.ok ? 52 : 34, t) - Math.sin(t * PI) * 52; } E(bx, by, 8, 8, '#e8823a'); R(bx - 8, by, 16, 1, C.brown); R(bx, by - 8, 1, 16, C.brown); drawLamb(48, 138, 1.5, 'r', 0); R(132, 30, 10, 90, C.brown); R(134, 30 + 90 * 0.22, 6, 90 * 0.22, '#7fc29b'); R(130, 30 + 90 * (1 - s.p), 14, 3, C.ink); cap('進 ' + s.n + '　第 ' + Math.min(6, s.shot + 1) + '/6 球', 75, 141, C.white); },
+    pads(s) { return [['shoot', '投籃', () => { if (s.ball) return; const power = s.p > 0.56 && s.p < 0.8, hx = GAMES.hoop.hx(s); s.ball = { t: 0, x: hx + (power ? 0 : 14), ok: power && Math.abs(hx - 75) < 24 }; }, 'blue']]; }, key(s, d) { if (d === 'ok') this.pads(s)[0][2](); } },
+  volley: { t: '排球顛球', h: '球掉下來時點它托回去，連續托 8 次。', init(s) { s.x = 75; s.y = 40; s.vx = 20; s.vy = 0; s.n = 0; },
+    step(s) { s.vy += 95 * DT; s.x += s.vx * DT; s.y += s.vy * DT; if (s.x < 10 || s.x > 140) { s.vx *= -1; s.x = constrain(s.x, 10, 140); } if (s.y > 130) s.lose('球落地了，托了 ' + s.n + ' 次'); },
+    art(s) { R(0, 0, 150, 150, '#f3dcae'); R(0, 128, 150, 22, '#c9775a'); R(73, 60, 4, 68, C.stone); for (let y = 62; y < 96; y += 6) R(20, y, 110, 1, C.white); person('girlV', 24, 140, 1.2); person('boyV', 126, 140, 1.2); E(s.x, s.y, 10, 10, C.white); LINE(s.x - 9, s.y - 3, s.x + 9, s.y + 3, '#5f83c4', 2); LINE(s.x - 3, s.y - 9, s.x + 3, s.y + 9, '#ffd95e', 2); cap(s.n + ' / 8', 75, 12, C.brown, 14); },
+    tap(s, x, y) { if (Math.hypot(x - s.x, y - s.y) < 22 && s.vy > -20) { s.vy = -100 - ri(20); s.vx = (s.x - x) * 3 + ri(30) - 15; s.n++; sfx('tap'); if (s.n >= 8) s.win('好球！'); } } },
+  badminton: { t: '羽球對打', h: '羽球飛到底線時，按對應的左、中、右揮拍。打回 7 球。', init(s) { s.n = 0; s.miss = 0; this.serve(s); },
+    serve(s) { s.lane = ri(3); s.y = 30; s.v = 55 + s.n * 6; }, step(s) { s.y += s.v * DT; if (s.y > 132) { if (++s.miss >= 3) s.lose('漏接 3 球'); else this.serve(s); } },
+    art(s) { R(0, 0, 150, 150, '#57977a'); for (const x of [8, 52, 98, 142]) R(x, 6, 2, 138, C.white); R(8, 118, 136, 2, '#ffd95e'); R(0, 68, 150, 2, C.white); for (let x = 4; x < 148; x += 6) R(x, 58, 1, 14, C.cream); const x = 30 + s.lane * 45; person('boyB', x, 30); TRI(x, s.y - 8, 6, 8, C.white); E(x, s.y + 2, 3, 3, '#e8c078'); drawLamb(75, 147, 1.2, 'u', 0); cap('回擊 ' + s.n + '/7　漏 ' + s.miss, 75, 8, C.white); },
+    pads(s) { return ['左', '中', '右'].map((n, i) => ['bd' + i, n, () => { if (i === s.lane && s.y > 100) { s.n++; sfx('tap'); if (s.n >= 7) s.win('扣殺成功！'); else GAMES.badminton.serve(s); } else toast('揮空了'); }]); }, key(s, d) { const i = { l: 0, u: 1, r: 2 }[d]; if (i !== undefined) this.pads(s)[i][2](); } },
+  pong: { t: '桌球反應', h: '用左右鍵（或點桌面）移動球拍，接住 8 球。', init(s) { s.px = 75; s.x = 75; s.y = 40; s.vx = 38; s.vy = 58; s.n = 0; },
+    step(s) { s.px = constrain(s.px + ((holding('pgl') || held.l ? -1 : 0) + (holding('pgr') || held.r ? 1 : 0)) * 110 * DT, 18, 132); s.x += s.vx * DT; s.y += s.vy * DT; if (s.x < 16 || s.x > 134) { s.vx *= -1; s.x = constrain(s.x, 16, 134); } if (s.y < 14) { s.vy = Math.abs(s.vy); } if (s.vy > 0 && s.y > 122 && s.y < 132 && Math.abs(s.x - s.px) < 18) { s.vy = -Math.abs(s.vy) * 1.05; s.vx = (s.x - s.px) * 4; s.n++; sfx('tap'); if (s.n >= 8) s.win('反應超快！'); } if (s.y > 148) s.lose('漏接了，接到 ' + s.n + ' 球'); },
+    art(s) { R(0, 0, 150, 150, '#8f6248'); R(10, 6, 130, 140, '#3f7a8c'); R(10, 74, 130, 3, C.white); R(74, 6, 1, 140, C.foam); E(s.x, s.y, 4, 4, C.white); E(s.px, 130, 17, 5, '#d45a66'); R(s.px - 3, 133, 6, 12, '#d9a66c'); cap(s.n + ' / 8', 28, 18, C.white, 12); },
+    tap(s, x) { s.px = constrain(x, 18, 132); }, pads: () => [['pgl', '◀'], ['pgr', '▶']] },
+  sprint: { t: '百米衝刺', h: '左右腳輪流按！12 秒內跑到終點。同一邊連按會慢下來。', init(s) { s.d = 0; s.v = 0; s.last = -1; s.rival = 0; },
+    step(s) { s.v = Math.max(0, s.v - 16 * DT); s.d += s.v * DT; s.rival += 9.4 * DT; if (s.d >= 100) s.win('衝線！' + s.t.toFixed(1) + ' 秒'); else if (s.t > 12) s.lose('時間到，跑了 ' + Math.floor(s.d) + ' 公尺'); },
+    art(s) { R(0, 0, 150, 60, '#cfe6f4'); R(0, 60, 150, 90, '#c9674a'); for (const y of [62, 104, 146]) R(0, y, 150, 2, C.white); const X = d => 14 + d * 1.2; R(X(100), 60, 3, 90, C.white); spr('boyC', X(Math.min(100, s.rival)), 98, 1.5, false, Math.floor(s.t * 8) % 2 + 1); drawLamb(X(Math.min(100, s.d)), 142, 1.5, 'r', Math.floor(s.d / 3) % 2 + 1); cap(Math.floor(s.d) + ' 公尺　' + s.t.toFixed(1) + ' 秒', 75, 20, C.ink, 12); },
+    pads(s) { const step = i => { s.v = Math.min(22, s.v + (s.last !== i ? 4.4 : 0.6)); s.last = i; }; return [['sl', '左腳', () => step(0)], ['sr', '右腳', () => step(1), 'blue']]; }, key(s, d) { if (d === 'l') this.pads(s)[0][2](); if (d === 'r') this.pads(s)[1][2](); } },
+  flag: { t: '升旗典禮', h: '跟著節拍，圓圈縮到最小時按「拉繩」。拉 8 次把旗子升到頂。', init(s) { s.n = 0; s.bad = 0; s.p = 0; s.hit = false; },
+    step(s) { const b = Math.floor(s.t / 1.1); if (b !== s.p) { s.p = b; s.hit = false; } },
+    art(s) { R(0, 0, 150, 150, '#cfe6f4'); R(0, 122, 150, 28, C.grass); R(44, 14, 4, 112, C.stone); E(46, 13, 4, 4, '#ffd95e'); const y = 102 - s.n * 11; R(48, y, 40, 24, '#86aee8'); E(68, y + 12, 7, 7, C.white); E(68, y + 12, 3, 3, C.pink); const k = (s.t % 1.1) / 1.1; E(116, 62, 6 + (1 - k) * 22, 6 + (1 - k) * 22, C.orange); E(116, 62, 4 + (1 - k) * 22, 4 + (1 - k) * 22, '#cfe6f4'); E(116, 62, 7, 7, '#d45a66'); drawLamb(24, 140, 1.5, 'r', 0); cap('拉了 ' + s.n + '/8　亂拉 ' + s.bad + '/3', 96, 138, C.ink, 9); },
+    pads(s) { return [['fl', '拉繩', () => { const k = (s.t % 1.1) / 1.1; if (!s.hit && k > 0.68) { s.n++; s.hit = true; sfx('tap'); if (s.n >= 8) s.win('國旗升上去了！'); } else if (++s.bad >= 3) s.lose('節奏亂掉了'); }, 'blue']]; }, key(s, d) { if (d === 'ok') this.pads(s)[0][2](); } },
+  lights: { t: '點亮大樓', h: '點一格會連同上下左右一起開或關。把 9 盞燈全部點亮。', init(s) { s.a = Array(9).fill(1); for (const i of shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8]).slice(0, 3 + ri(2))) this.flip(s, i); if (s.a.every(v => v)) this.flip(s, 4); s.n = 0; },
+    flip(s, i) { const x = i % 3, y = Math.floor(i / 3); for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = x + a, v = y + b; if (u >= 0 && u < 3 && v >= 0 && v < 3) s.a[v * 3 + u] ^= 1; } },
+    art(s) { R(0, 0, 150, 150, '#2c3a5c'); R(16, 8, 118, 142, '#66728f'); s.a.forEach((v, i) => { const x = 25 + (i % 3) * 36, y = 18 + Math.floor(i / 3) * 36; R(x, y, 28, 28, C.ink); R(x + 2, y + 2, 24, 24, v ? '#ffe38a' : '#46567a'); R(x + 13, y + 2, 2, 24, C.ink); if (v) E(x + 8, y + 9, 3, 3, C.white); }); cap('按了 ' + s.n + ' 下', 75, 138, C.white); },
+    tap(s, x, y) { const u = Math.floor((x - 21) / 36), v = Math.floor((y - 14) / 36); if (u < 0 || u > 2 || v < 0 || v > 2) return; this.flip(s, v * 3 + u); s.n++; sfx('tap'); if (s.a.every(q => q)) s.win('整棟大樓亮起來了！'); } },
+  odd: { t: '找不同', h: '人群裡有一位和大家不一樣，找出他。連找 3 次。', init(s) { s.n = 0; s.left = 30; this.round(s); },
+    round(s) { const a = ['boyA', 'girlA', 'boyB', 'girlB', 'boyC', 'girlC']; const i = ri(6); s.base = a[i]; s.other = a[(i + 2) % 6]; s.at = ri(20); }, step(s) { s.left -= DT; if (s.left <= 0) s.lose('時間到'); },
+    art(s) { R(0, 0, 150, 150, '#b9d9b0'); for (let k = 0; k < 20; k++) { const x = 18 + (k % 5) * 28.5, y = 32 + Math.floor(k / 5) * 34; spr(k === s.at ? s.other : s.base, x, y, 1.3); } cap('找到 ' + s.n + '/3　' + Math.ceil(s.left) + ' 秒', 75, 145, C.ink); },
+    tap(s, x, y) { const k = Math.floor((y - 6) / 34) * 5 + constrain(Math.floor((x - 4) / 28.5), 0, 4); if (k === s.at) { s.n++; sfx('get'); if (s.n >= 3) s.win(); else this.round(s); } else s.left -= 4; } },
+  grade: { t: '批改考卷', h: '算式對就按 ○，錯就按 ✗。改對 8 題，錯 2 題就結束。', init(s) { s.n = 0; s.bad = 0; this.q(s); },
+    q(s) { const a = 3 + ri(12), b = 2 + ri(9), op = pick(['+', '−', '×']), real = op === '+' ? a + b : op === '−' ? a - b : a * b; s.right = Math.random() < 0.5; s.text = a + ' ' + op + ' ' + b + ' = ' + (s.right ? real : real + pick([-2, -1, 1, 2, 10])); },
+    art(s) { R(0, 0, 150, 150, '#8f6248'); R(24, 10, 102, 130, C.white); for (let y = 30; y < 135; y += 14) R(30, y, 90, 1, C.foam); cap(s.text, 75, 66, C.ink, 18); cap('改對 ' + s.n + '/8　失誤 ' + s.bad, 75, 116, C.brown); itemPix('book', 36, 26, 1); },
+    pads(s) { const ans = v => { if (v === s.right) { s.n++; sfx('tap'); } else s.bad++; if (s.bad >= 2) s.lose('改錯兩題了'); else if (s.n >= 8) s.win('考卷改完了！'); else GAMES.grade.q(s); }; return [['gdo', '○ 對', () => ans(true)], ['gdx', '✗ 錯', () => ans(false), 'blue']]; } },
+  pipe: { t: '接水管', h: '點水管轉方向，讓水從左上流到右下。', init(s) {
+      const N = 4; let x = 0, y = 0; const path = [[0, 0]]; while (x < N - 1 || y < N - 1) { if (x < N - 1 && (y === N - 1 || Math.random() < 0.5)) x++; else y++; path.push([x, y]); }
+      const D = [[0, -1], [1, 0], [0, 1], [-1, 0]], dir = (a, b) => D.findIndex(d => d[0] === b[0] - a[0] && d[1] === b[1] - a[1]);
+      s.tiles = Array.from({ length: 16 }, () => ({ m: pick([5, 3]), r: ri(4) }));
+      path.forEach((p, i) => { const a = i ? dir(p, path[i - 1]) : 3, b = i < path.length - 1 ? dir(p, path[i + 1]) : 1; const m = (1 << a) | (1 << b); s.tiles[p[1] * 4 + p[0]] = { m, r: ri(4) }; }); this.flow(s); if (s.done) s.tiles[0].r = (s.tiles[0].r + 1) % 4; this.flow(s); },
+    mask(t) { return ((t.m << t.r) | (t.m >> (4 - t.r))) & 15; },
+    flow(s) { const D = [[0, -1], [1, 0], [0, 1], [-1, 0]], wet = new Set(); let done = false; const go_ = (x, y, from) => { if (x < 0 || y < 0 || x > 3 || y > 3) return; const k = y * 4 + x; if (wet.has(k)) return; const m = this.mask(s.tiles[k]); if (!(m & (1 << from))) return; wet.add(k); if (k === 15 && (m & 2)) done = true; D.forEach((d, i) => { if (m & (1 << i)) go_(x + d[0], y + d[1], (i + 2) % 4); }); }; go_(0, 0, 3); s.wet = wet; s.done = done; },
+    art(s) { R(0, 0, 150, 150, '#66728f'); R(0, 18, 11, 12, '#86aee8'); R(139, 120, 11, 12, s.done ? '#86aee8' : C.stone); s.tiles.forEach((t, k) => { const x = 11 + (k % 4) * 32, y = 8 + Math.floor(k / 4) * 34, m = this.mask(t), c = s.wet.has(k) ? '#86aee8' : '#cfd8e8'; R(x, y, 31, 33, '#8f8aa8'); const cx = x + 15, cy = y + 16; if (m & 1) R(cx - 5, y, 10, 17, c); if (m & 2) R(cx, cy - 5, 16, 10, c); if (m & 4) R(cx - 5, cy, 10, 17, c); if (m & 8) R(x, cy - 5, 16, 10, c); E(cx, cy, 6, 6, c); }); },
+    tap(s, x, y) { const u = Math.floor((x - 11) / 32), v = Math.floor((y - 8) / 34); if (u < 0 || u > 3 || v < 0 || v > 3) return; const t = s.tiles[v * 4 + u]; t.r = (t.r + 1) % 4; sfx('tap'); this.flow(s); if (s.done) s.win('水通了！'); } },
+  color: { t: '調顏色', h: '紅、黃、藍各加幾滴，調出和右邊一樣的顏色。', init(s) { do { s.want = [ri(3), ri(3), ri(3)]; } while (!s.want.some(v => v)); s.have = [0, 0, 0]; },
+    mix(a) { const n = a[0] + a[1] + a[2]; if (!n) return '#ffffff'; const c = [[212, 90, 102], [255, 217, 94], [95, 131, 196]]; return '#' + [0, 1, 2].map(i => Math.round(c.reduce((t, q, j) => t + q[i] * a[j], 0) / n).toString(16).padStart(2, '0')).join(''); },
+    art(s) { R(0, 0, 150, 150, C.cream); const flask = (x, c, name) => { R(x - 8, 30, 16, 22, C.stone); E(x, 80, 30, 30, C.stone); E(x, 80, 26, 26, c); E(x - 10, 70, 4, 6, C.white); cap(name, x, 122, C.ink, 11); }; flask(40, this.mix(s.have), '我調的'); flask(110, this.mix(s.want), '目標'); cap('紅 ' + s.have[0] + '　黃 ' + s.have[1] + '　藍 ' + s.have[2], 75, 140, C.brown); cap('共要 ' + s.want.reduce((a, b) => a + b) + ' 滴', 75, 14, C.brown); },
+    pads(s) { const add = i => { s.have[i]++; sfx('tap'); const n = s.have.reduce((a, b) => a + b); if (this.mix(s.have) === this.mix(s.want)) s.win('顏色一模一樣！'); else if (n >= s.want.reduce((a, b) => a + b)) { toast('不太像，倒掉重調'); s.have = [0, 0, 0]; } }; return [['c0', '紅', () => add(0)], ['c1', '黃', () => add(1)], ['c2', '藍', () => add(2)]]; } },
+  temp: { t: '調水溫', h: '用按鈕把水溫保持在舒服的綠色區 3 秒。水溫會自己往下掉。', init(s) { s.v = 20; s.keep = 0; s.heat = 0; },
+    step(s) { s.heat = constrain(s.heat + ((holding('hot') || held.r ? 1 : 0) - (holding('cold') || held.l ? 1 : 0)) * 14 * DT - 1.5 * DT, -12, 12); s.v = constrain(s.v + s.heat * DT, 10, 60); const ok = s.v >= 36 && s.v <= 41; s.keep = ok ? s.keep + DT : 0; if (s.keep >= 3) s.win('水溫剛剛好！'); if (s.t > 30) s.lose('熱水用完了'); },
+    art(s) { R(0, 0, 150, 150, '#dce9e4'); for (let x = 0; x < 150; x += 18) R(x, 0, 1, 150, C.white); for (let y = 0; y < 150; y += 18) R(0, y, 150, 1, C.white); R(30, 12, 46, 8, C.stone); R(68, 18, 14, 7, C.stone); for (let i = 0; i < 14; i++) R(68 + (i % 5) * 3, 28 + (i * 9 + s.t * 70) % 70, 1, 5, s.v > 41 ? '#e8804a' : s.v < 36 ? '#5f83c4' : '#86aee8'); drawLamb(75, 132, 2.4, 'd', 0); R(124, 16, 12, 118, C.white); const Y = v => 132 - (v - 10) * 2.3; R(124, Y(41), 12, Y(36) - Y(41), '#7fc29b'); R(127, Y(s.v), 6, 134 - Y(s.v), '#d45a66'); cap(Math.round(s.v) + '°C', 112, Y(s.v), C.ink, 10); cap('保持 ' + s.keep.toFixed(1) + ' / 3 秒', 60, 144, C.ink); },
+    pads: () => [['cold', '冷一點', null, 'blue'], ['hot', '熱一點']] },
+  pack: { t: '生理期小包', h: '把生理期外出用得到的 4 樣東西放進小包，其他的不要拿。', init(s) { s.items = shuffle([['pad', '衛生棉', 1], ['undies', '備用內褲', 1], ['tissue', '濕紙巾', 1], ['bag', '收納袋', 1], ['book', '漫畫', 0], ['bell', '鈴鐺', 0], ['carrot', '紅蘿蔔', 0], ['axe', '斧頭', 0]]); s.got = []; },
+    art(s) { R(0, 0, 150, 150, '#f7dbe0'); E(75, 124, 44, 20, C.pink); R(31, 116, 88, 30, C.pink); cap('已裝 ' + s.got.length + '/4', 75, 132, C.white, 12); s.items.forEach((it, i) => { if (s.got.includes(i)) return; const x = 8 + (i % 4) * 34, y = 8 + Math.floor(i / 4) * 46; R(x, y, 31, 40, C.brown); R(x + 2, y + 2, 27, 36, C.cream); if (it[0] === 'undies') { R(x + 7, y + 10, 17, 7, C.pink); TRI(x + 15, y + 17, 0, 1, C.pink); R(x + 12, y + 17, 7, 7, C.pink); } else if (it[0] === 'tissue') { R(x + 6, y + 10, 19, 13, '#86aee8'); R(x + 11, y + 7, 9, 5, C.white); } else itemPix(it[0], x + 15, y + 18, 1); cap(it[1], x + 15, y + 33, C.ink, 7.5); }); },
+    tap(s, x, y) { const i = Math.floor((y - 8) / 46) * 4 + constrain(Math.floor((x - 8) / 34), 0, 3); if (y < 8 || i >= 8 || s.got.includes(i)) return; if (!s.items[i][2]) return s.lose(s.items[i][1] + '不需要帶喔'); s.got.push(i); sfx('tap'); if (s.got.length === 4) s.win('小包準備好了！'); } },
+  scoop: { t: '撈金魚', h: '點金魚撈起來。紙網只能撈 8 次，撈到 5 條。', init(s) { s.fish = [...Array(7)].map((_, i) => ({ x: 30 + ri(90), y: 30 + ri(90), a: Math.random() * 6.28, v: 14 + ri(18), gold: i === 0 })); s.n = 0; s.net = 8; s.splash = null; },
+    step(s) { for (const f of s.fish) { if (Math.random() < DT) f.a += (Math.random() - 0.5) * 2; f.x += Math.cos(f.a) * f.v * DT; f.y += Math.sin(f.a) * f.v * DT; if (Math.hypot(f.x - 75, f.y - 75) > 58) f.a = Math.atan2(75 - f.y, 75 - f.x); } },
+    art(s) { R(0, 0, 150, 150, '#8b5a36'); E(75, 75, 70, 70, '#cfd8e8'); E(75, 75, 65, 65, C.water); for (const f of s.fish) { const c = f.gold ? '#ffd95e' : '#ff7a5a'; E(f.x, f.y, 6, 4, c); E(f.x - Math.cos(f.a) * 8, f.y - Math.sin(f.a) * 8, 3, 3, c); R(f.x + Math.cos(f.a) * 3, f.y + Math.sin(f.a) * 3 - 1, 1, 1, C.ink); } if (s.splash && s.t - s.splash[2] < 0.3) { E(s.splash[0], s.splash[1], 12, 12, C.foam); E(s.splash[0], s.splash[1], 9, 9, C.water3); } cap('撈到 ' + s.n + '/5　紙網 ' + s.net, 75, 142, C.white); },
+    tap(s, x, y) { s.splash = [x, y, s.t]; s.net--; const i = s.fish.findIndex(f => Math.hypot(f.x - x, f.y - y) < 11); if (i >= 0) { s.fish.splice(i, 1); s.n++; sfx('get'); } if (s.n >= 5) s.win('撈金魚大師！'); else if (s.net <= 0) s.lose('紙網破了，撈到 ' + s.n + ' 條'); } },
+  weigh: { t: '猜重量', h: '看水果猜有幾公克，按加減後送出。差 40 公克內就算贏。', init(s) { s.real = 150 + ri(70) * 10; s.v = 300; s.kind = pick(['apple', 'carrot', 'cabbage']); s.n = 1 + Math.floor(s.real / 120); },
+    art(s) { R(0, 0, 150, 150, '#f4e0c6'); R(30, 92, 90, 8, C.stone); R(68, 100, 14, 20, '#8f8aa8'); R(40, 120, 70, 16, '#8f8aa8'); for (let i = 0; i < Math.min(8, s.n); i++) itemPix(s.kind, 48 + (i % 4) * 18, 82 - Math.floor(i / 4) * 16, 1.4); cap('我猜 ' + s.v + ' 公克', 75, 20, C.ink, 15); cap(s.over ? '實際 ' + s.real + ' 公克' : '這一籃多重？', 75, 40, C.brown, 10); person('seller', 132, 128); },
+    pads(s) { return [['w1', '－100', () => s.v = Math.max(50, s.v - 100)], ['w2', '－10', () => s.v = Math.max(50, s.v - 10)], ['w3', '＋10', () => s.v += 10], ['w4', '＋100', () => s.v += 100], ['wok', '送出', () => Math.abs(s.v - s.real) <= 40 ? s.win('好準！實際 ' + s.real + ' 公克') : s.lose('實際是 ' + s.real + ' 公克'), 'blue']]; } },
+  haggle: { t: '殺價高手', h: '跟老闆出價。出太低他會生氣，在耐心用完前用便宜價成交。', init(s) { s.ask = 100 + ri(5) * 10; s.floor = Math.round(s.ask * (0.55 + Math.random() * 0.2) / 5) * 5; s.mood = 3; s.say = '這件很划算喔！定價 ' + s.ask + ' 元。'; },
+    art(s) { R(0, 0, 150, 150, '#f4e0c6'); R(0, 108, 150, 42, '#9c6a40'); R(0, 104, 150, 6, C.top); spr('seller', 52, 108, 3.6); itemPix('hat', 110, 92, 2.4); R(6, 6, 138, 26, C.white); cap(s.say, 75, 19, C.ink, 8.5); cap('老闆耐心 ' + '♥'.repeat(s.mood), 75, 134, C.white, 11); },
+    pads(s) { const offer = r => { const v = Math.round(s.ask * r / 5) * 5; if (v >= s.floor) return v <= s.floor * 1.15 ? s.win('用 ' + v + ' 元成交，賺到了！') : s.lose(v + ' 元成交，好像買貴了'); s.mood--; s.ask = Math.max(s.floor, Math.round((s.ask - s.ask * 0.08) / 5) * 5); s.say = v + ' 元不行啦～算你 ' + s.ask + '！'; if (!s.mood) s.lose('老闆不賣了'); }; return [['h1', '出 6 折', () => offer(0.6)], ['h2', '出 8 折', () => offer(0.8)], ['h3', '照價買', () => offer(1), 'blue']]; } },
+  pinball: { t: '彈珠台', h: '點上方決定彈珠落下的位置，3 顆彈珠累積 60 分。', init(s) { s.ball = null; s.score = 0; s.left = 3; },
+    step(s) { const b = s.ball; if (!b) return; b.vy += 110 * DT; b.x += b.vx * DT; b.y += b.vy * DT; if (b.x < 6 || b.x > 144) { b.vx *= -0.8; b.x = constrain(b.x, 6, 144); } for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) { const px = 12 + i * 25 + (r % 2) * 12, py = 40 + r * 20, d = Math.hypot(b.x - px, b.y - py); if (d < 7 && d > 0) { const nx = (b.x - px) / d, ny = (b.y - py) / d, v = b.vx * nx + b.vy * ny; if (v < 0) { b.vx -= 1.6 * v * nx; b.vy -= 1.6 * v * ny; b.vx += ri(20) - 10; } b.x = px + nx * 7; b.y = py + ny * 7; } } if (b.y > 126) { s.score += [10, 20, 50, 20, 10][constrain(Math.floor(b.x / 30), 0, 4)]; sfx('get'); s.ball = null; if (s.score >= 60) s.win(s.score + ' 分！'); else if (!s.left) s.lose('只有 ' + s.score + ' 分'); } },
+    art(s) { R(0, 0, 150, 150, '#5f6fa8'); for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) E(12 + i * 25 + (r % 2) * 12, 40 + r * 20, 3, 3, C.cream); [10, 20, 50, 20, 10].forEach((v, i) => { R(i * 30, 118, 2, 32, C.cream); R(i * 30 + 2, 130, 28, 20, ['#86aee8', '#7fc29b', '#d45a66', '#7fc29b', '#86aee8'][i]); cap(String(v), i * 30 + 16, 140, C.white); }); if (s.ball) E(s.ball.x, s.ball.y, 4, 4, '#ffd95e'); cap('分數 ' + s.score + '　剩 ' + s.left + ' 顆', 75, 10, C.white); },
+    tap(s, x, y) { if (s.ball || !s.left || y > 50) return; s.left--; s.ball = { x: constrain(x, 8, 142), y: 20, vx: ri(30) - 15, vy: 0 }; } },
+  stack: { t: '疊貨櫃', h: '貨櫃左右移動，按「放下」疊上去。疊 6 層不倒。', init(s) { s.blocks = [{ x: 75, w: 56 }]; s.x = 30; s.w = 56; s.dir = 1; },
+    step(s) { s.x += s.dir * (48 + s.blocks.length * 7) * DT; if (s.x > 122) { s.x = 122; s.dir = -1; } if (s.x < 28) { s.x = 28; s.dir = 1; } },
+    art(s) { R(0, 0, 150, 150, '#cfe6f4'); R(0, 134, 150, 16, C.water); const col = ['#d45a66', '#5f83c4', '#d68a47', '#57977a', '#8b6fae']; const box = (x, y, w, i) => { R(x - w / 2, y, w, 17, C.brown); R(x - w / 2 + 1, y + 1, w - 2, 15, col[i % 5]); for (let k = x - w / 2 + 5; k < x + w / 2 - 3; k += 6) R(k, y + 3, 1, 11, C.cream); }; s.blocks.forEach((b, i) => box(b.x, 118 - i * 17, b.w, i)); if (!s.over) box(s.x, 118 - s.blocks.length * 17, s.w, s.blocks.length); cap((s.blocks.length - 1) + ' / 6 層', 126, 10, C.ink); },
+    pads(s) { return [['drop', '放下', () => { const t = s.blocks[s.blocks.length - 1], l = Math.max(s.x - s.w / 2, t.x - t.w / 2), r = Math.min(s.x + s.w / 2, t.x + t.w / 2); if (r - l < 6) return s.lose('掉到海裡啦'); s.w = r - l; s.blocks.push({ x: (l + r) / 2, w: s.w }); sfx('chop'); if (s.blocks.length > 6) s.win('貨櫃疊好了！'); }, 'blue']]; }, key(s, d) { if (d === 'ok') this.pads(s)[0][2](); } },
+  path: { t: '古都記路', h: '記住亮起來的路線，再照順序一格一格點出來。', init(s) { let x = ri(4), y = 3; s.path = [[x, y]]; while (y > 0) { const opts = [[x, y - 1]]; const last = s.path[s.path.length - 2]; for (const nx of [x - 1, x + 1]) if (nx >= 0 && nx < 4 && !(last && last[0] === nx && last[1] === y)) opts.push([nx, y]); [x, y] = pick(opts); if (s.path.some(p => p[0] === x && p[1] === y)) { y--; } s.path.push([x, y]); } s.n = 0; },
+    art(s) { R(0, 0, 150, 150, '#c48a68'); const show = s.t < 1 + s.path.length * 0.35; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const i = s.path.findIndex(p => p[0] === x && p[1] === y), lit = i >= 0 && ((show && s.t * 3 > i) || i < s.n); R(11 + x * 32, 11 + y * 32, 30, 30, C.brown); R(13 + x * 32, 13 + y * 32, 26, 26, lit ? '#ffd95e' : '#d9b48c'); if (lit) lanternPix(26 + x * 32, 36 + y * 32); } cap(show ? '記住路線…' : '照順序點　' + s.n + '/' + s.path.length, 75, 143, C.white); },
+    tap(s, x, y) { if (s.t < 1 + s.path.length * 0.35) return; const u = Math.floor((x - 11) / 32), v = Math.floor((y - 11) / 32), p = s.path[s.n]; if (u < 0 || u > 3 || v < 0 || v > 3) return; if (p[0] === u && p[1] === v) { s.n++; sfx('tap'); if (s.n === s.path.length) s.win('沒有迷路！'); } else s.lose('走錯巷子了'); } },
+  count: { t: '數小羊', h: '小羊跑過草地，數清楚一共有幾隻（不要數到烏鴉）。', init(s) { s.n = 5 + ri(6); s.list = shuffle([...Array(s.n).fill(1), 0, 0, 0]).map((v, i) => ({ v, x: 160 + i * 24 + ri(14), y: 50 + ri(80) })); s.end = Math.max(...s.list.map(o => o.x)) + 20; s.opts = shuffle([s.n, s.n - 1, s.n + 1]); },
+    art(s) { R(0, 0, 150, 150, C.grass); R(0, 0, 150, 36, '#cfe6f4'); for (const o of s.list) { const x = o.x - s.t * 62; if (x > -20 && x < 170) { if (o.v) drawLamb(x, o.y, 1.3, 'r', Math.floor(s.t * 8 + o.y) % 2 + 1); else spr('crow', x, o.y, 1.2); } } cap(s.t * 62 > s.end ? '一共有幾隻小羊？' : '數一數…', 75, 18, C.ink, 12); },
+    pads(s) { return s.t * 62 > s.end ? s.opts.map(v => ['cn' + v, v + ' 隻', () => v === s.n ? s.win('數對了！') : s.lose('其實有 ' + s.n + ' 隻')]) : []; } },
+  dig: { t: '沙灘挖寶', h: '寶物藏在其中一格。挖了之後數字代表距離幾格，6 次內找到。', init(s) { s.at = [ri(5), ri(5)]; s.dug = {}; s.left = 6; },
+    art(s) { R(0, 0, 150, 150, '#ebca92'); for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) { const px = 7 + x * 28, py = 3 + y * 27, d = s.dug[x + ',' + y]; R(px, py, 25, 24, '#c79a62'); R(px + 1, py + 1, 23, 22, d === undefined ? '#e2bd84' : '#a87648'); if (d === 0) itemPix('gem', px + 12, py + 12, 1); else if (d) cap(String(d), px + 12, py + 12, C.white, 12); } cap('還能挖 ' + s.left + ' 次', 75, 143, C.brown); },
+    tap(s, x, y) { const u = Math.floor((x - 7) / 28), v = Math.floor((y - 3) / 27), k = u + ',' + v; if (u < 0 || u > 4 || v < 0 || v > 4 || s.dug[k] !== undefined) return; const d = Math.abs(u - s.at[0]) + Math.abs(v - s.at[1]); s.dug[k] = d; s.left--; sfx('chop'); if (!d) s.win('挖到寶石了！'); else if (!s.left) s.lose('寶物還藏在沙裡'); } },
+  kite: { t: '海風放風箏', h: '按住「拉線」風箏上升，放開下降。停在雲圈裡累積 5 秒。', init(s) { s.y = 100; s.v = 0; s.keep = 0; },
+    step(s) { s.v += (holding('pull') || held.u ? -90 : 60) * DT; s.v = constrain(s.v, -45, 45); s.y += s.v * DT; if (s.y < 14 || s.y > 126) { s.v = 0; s.y = constrain(s.y, 14, 126); } const tg = 70 + Math.sin(s.t * 0.8) * 30; if (Math.abs(s.y - tg) < 17) s.keep += DT; if (s.keep >= 5) s.win('飛得好高！'); if (s.t > 25) s.lose('風停了'); },
+    art(s) { R(0, 0, 150, 150, '#a8d8ff'); R(0, 134, 150, 16, '#ebca92'); const tg = 70 + Math.sin(s.t * 0.8) * 30; E(96, tg, 24, 17, C.white); E(96, tg, 18, 12, '#cfe6f4'); LINE(30, 130, 96, s.y + 8, C.ink, 1); TRI(96, s.y - 12, 10, 12, '#d45a66'); for (let i = 0; i < 12; i++) R(86 + i, s.y + i, 21 - i * 2, 1, '#ffd95e'); for (let i = 1; i < 6; i++) R(96 + Math.sin(s.t * 6 + i) * 4, s.y + 11 + i * 5, 4, 3, C.pink); drawLamb(26, 144, 1.3, 'r', 0); cap('累積 ' + s.keep.toFixed(1) + ' / 5 秒', 75, 10, C.ink); },
+    pads: () => [['pull', '按住拉線', null, 'blue']] },
+  cross: { t: '安全過馬路', h: '綠燈按住「走」，紅燈一定要放開。走到對面就成功。', init(s) { s.d = 0; s.red = false; s.next = 2; s.grace = 0; },
+    step(s) { s.next -= DT; if (s.next <= 0) { s.red = !s.red; s.next = 1.2 + Math.random() * 1.6; s.grace = 0.45; } s.grace -= DT; if (holding('walk') || held.u) { if (s.red && s.grace <= 0) return s.lose('紅燈不可以走喔'); s.d += 22 * DT; } if (s.d >= 100) s.win('安全抵達！'); },
+    art(s) { R(0, 0, 150, 150, '#8d8a98'); R(0, 0, 150, 24, C.grass); R(0, 128, 150, 22, C.grass); for (let x = 46; x < 106; x += 12) R(x, 28, 7, 96, C.white); R(116, 8, 22, 44, C.ink); E(127, 20, 7, 7, s.red ? '#d45a66' : '#4a3a40'); E(127, 40, 7, 7, s.red ? '#3a4a40' : '#7fc29b'); drawLamb(75, 144 - s.d * 1.26, 1.3, 'u', holding('walk') ? Math.floor(s.t * 8) % 2 + 1 : 0); if (s.red) vehiclePix('car', (s.t * 90) % 200 - 25, 70, 1); },
+    pads: () => [['walk', '按住往前走', null, 'blue']] },
+  park: { t: '停車挑戰', h: '車子開向停車格，看準時機按「煞車」，停在黃線裡。停好 2 次。', init(s) { s.n = 0; s.x = 0; s.v = 55; s.brake = false; s.wait = 0; },
+    step(s) { if (s.wait > 0) { s.wait -= DT; if (s.wait <= 0) { s.x = 0; s.v = 50 + ri(30); s.brake = false; } return; } if (s.brake) s.v = Math.max(0, s.v - 110 * DT); s.x += s.v * DT; if (s.x > 150) return s.lose('開過頭了'); if (s.brake && s.v === 0) { if (s.x > 92 && s.x < 120) { s.n++; sfx('get'); if (s.n >= 2) s.win('停車高手！'); else s.wait = 0.8; } else s.lose(s.x <= 92 ? '太早煞車了' : '停超過格子了'); } },
+    art(s) { R(0, 0, 150, 150, '#9b98a6'); for (const x of [90, 134]) R(x, 50, 3, 52, '#ffd95e'); R(90, 50, 47, 3, '#ffd95e'); R(90, 100, 47, 3, '#ffd95e'); cap('P', 113, 40, C.white, 18); const x = s.x; R(x - 20, 70, 40, 16, '#d45a66'); R(x - 10, 62, 20, 10, '#d45a66'); R(x - 8, 64, 16, 7, '#a8d8ff'); E(x - 12, 87, 5, 5, C.ink); E(x + 12, 87, 5, 5, C.ink); cap('停好 ' + s.n + '/2', 75, 140, C.white); },
+    pads(s) { return [['brk', '煞車', () => s.brake = true, 'blue']]; }, key(s, d) { if (d === 'ok') s.brake = true; } },
+  baggage: { t: '行李分流', h: '看行李吊牌，送到正確的城市。分對 8 件，錯 2 件就結束。', init(s) { s.n = 0; s.bad = 0; this.bag(s); },
+    bag(s) { s.city = ri(3); s.col = pick(['#d45a66', '#5f83c4', '#57977a', '#8b6fae']); s.x = -20; s.v = 30 + s.n * 5; }, step(s) { s.x += s.v * DT; if (s.x > 165) { if (++s.bad >= 2) s.lose('行李漏掉太多'); else this.bag(s); } },
+    art(s) { R(0, 0, 150, 150, '#dce9e4'); R(0, 92, 150, 22, C.ink); for (let i = 0; i < 170; i += 14) R((i + s.t * 40) % 164 - 10, 98, 7, 10, C.stone); R(s.x - 18, 60, 36, 32, s.col); R(s.x - 7, 52, 14, 8, C.brown); R(s.x - 14, 68, 28, 15, C.cream); cap(['澎湖', '綠島', '基隆'][s.city], s.x, 76, C.ink, 10); cap('分對 ' + s.n + '/8　失誤 ' + s.bad, 75, 138, C.brown); person('keeper', 130, 46); },
+    pads(s) { return ['澎湖', '綠島', '基隆'].map((c, i) => ['bg' + i, c, () => { if (s.x < 0) return; if (i === s.city) { s.n++; sfx('tap'); } else s.bad++; if (s.bad >= 2) s.lose('送錯太多件'); else if (s.n >= 8) s.win('行李都上飛機了！'); else GAMES.baggage.bag(s); }]); } },
+  stars: { t: '連星星', h: '照 1、2、3…的順序點星星，連出聖誕樹。', init(s) { s.pts = [[75, 14], [52, 52], [66, 52], [38, 94], [60, 94], [60, 132], [90, 132], [90, 94], [112, 94], [84, 52], [98, 52]]; s.n = 0; s.left = 30; }, step(s) { s.left -= DT; if (s.left <= 0) s.lose('時間到'); },
+    art(s) { R(0, 0, 150, 150, '#2c3a5c'); for (let i = 0; i < 40; i++) R((i * 53) % 148, (i * 37) % 148, 1, 1, C.white); for (let i = 1; i < s.n; i++) LINE(...s.pts[i - 1], ...s.pts[i], '#ffd95e', 2); if (s.n === s.pts.length) LINE(...s.pts[s.n - 1], ...s.pts[0], '#ffd95e', 2); s.pts.forEach((p, i) => { E(p[0], p[1], 6, 6, i < s.n ? '#ffd95e' : C.cream); cap(String(i + 1), p[0], p[1], C.ink, 8); }); cap(Math.ceil(s.left) + ' 秒', 134, 12, C.white); },
+    tap(s, x, y) { const p = s.pts[s.n]; if (p && Math.hypot(p[0] - x, p[1] - y) < 11) { s.n++; sfx('tap'); if (s.n === s.pts.length) s.win('聖誕樹亮起來了！'); } } },
+  luck: { t: '擲筊', h: '心裡想著願望擲筊。一正一反是「聖筊」，6 次內擲出 3 個聖筊。', init(s) { s.n = 0; s.left = 6; s.a = 0; s.b = 1; s.anim = 0; }, step(s) { if (s.anim > 0) { s.anim -= DT; if (s.anim <= 0) { s.a = ri(2); s.b = ri(2); if (s.a !== s.b) { s.n++; sfx('bell'); } if (s.n >= 3) s.win('三個聖筊，願望收到了！'); else if (!s.left) s.lose('下次再來問問看'); } } },
+    art(s) { R(0, 0, 150, 150, '#8e3a32'); R(0, 108, 150, 42, '#c9775a'); const moon = (x, up) => { const y = 100 - Math.sin(Math.max(0, s.anim) / 0.8 * PI) * 60; E(x, y, 20, 10, up ? '#e8c078' : '#d45a66'); E(x, y - 5, 18, 7, '#8e3a32'); if (up) R(x - 10, y + 2, 20, 2, C.brown); }; moon(52, s.a); moon(98, s.b); cap('聖筊 ' + s.n + '/3　剩 ' + s.left + ' 次', 75, 16, '#fff3a8', 12); cap(s.anim > 0 || s.left === 6 ? '' : s.a !== s.b ? '聖筊' : s.a ? '笑筊' : '陰筊', 75, 134, C.white, 13); },
+    pads(s) { return [['toss', '擲筊', () => { if (s.anim > 0 || !s.left) return; s.left--; s.anim = 0.8; }, 'blue']]; } },
+  cafe: trayGame('學餐點餐', '先記住客人點的 3 樣，單子收起來後挑出來。', ['apple', 'carrot', 'cabbage', 'cup', 'pill', 'book', 'bell', 'star'], ['蘋果', '紅蘿蔔', '高麗菜', '熱茶', '糖果', '菜單', '服務鈴', '星星餅'], 3),
+  drinks: trayGame('飲料攤', '記住 4 樣配料，再依單子挑出來。', ['cup', 'apple', 'star', 'gem', 'bulb', 'carrot', 'bell', 'pill'], ['紅茶', '蘋果丁', '星星果', '冰塊', '蜂蜜', '蔬果汁', '珍珠', '仙草'], 4),
+  zoopair: pairGame('動物翻牌', '翻開兩張一樣的動物。', [['@panda', '@panda'], ['@penguin', '@penguin'], ['@lion', '@lion'], ['@deer', '@deer'], ['@crow', '@crow'], ['@fishIcon', '@fishIcon']]),
+  wardpair: pairGame('探病翻牌', '陪小朋友玩翻牌，找出相同的圖案。', [['@apple', '@apple'], ['@star', '@star'], ['@bell', '@bell'], ['@book', '@book'], ['@hat', '@hat'], ['@shoe', '@shoe']]),
+  engpair: pairGame('單字配對', '把英文和中文配成一對。', [['apple', '蘋果'], ['library', '圖書館'], ['nurse', '護理師'], ['swim', '游泳'], ['ticket', '車票'], ['lamb', '小羊']]),
+  cyclepair: pairGame('週期小卡', '把生理期的詞和意思配成一對。', [['月經', '經血排出'], ['排卵', '卵子釋出'], ['經痛', '下腹悶痛'], ['熱敷', '舒緩不適'], ['週期', '21~35天'], ['記錄', '掌握規律']]),
+  typing: spellGame('電腦打字課', '看中文，照順序點字母拼出單字。', [['mouse', '滑鼠'], ['file', '檔案'], ['email', '電子郵件'], ['code', '程式碼'], ['screen', '螢幕'], ['data', '資料'], ['cloud', '雲端'], ['save', '儲存']]),
+  booktitle: spellGame('舊書拼字', '舊書封面的字掉了，把單字拼回來。', [['story', '故事'], ['novel', '小說'], ['poem', '詩'], ['magic', '魔法'], ['ocean', '海洋'], ['dream', '夢'], ['garden', '花園'], ['health', '健康']])
+};
+
+/* =========================================================
+   第七版（二）：淡江大學、老師任務、畢業獎狀、病房、各地人潮、黃昏市場、精緻地圖
+   ========================================================= */
+Object.assign(store, { tku: {}, choco: 0 });
+
+/* ---------- 人物（男生、女生、老師、警衛） ---------- */
+SPR.boyA = ['.....hhhhhh.....', '....hhhhhhhh....', '...hhhhhhhhhh...', '...hhffffffhh...', '...hffffffffh...', '...ffkffffkff...', '....fkffffkf....', '....pffrrffp....', '.....ffffff.....', '....bbbwwbbb....', '...fbbbbbbbbf...', '..f.bbbbbbbb.f..', '....bbbbbbbb....', '....NNNNNNNN....', '....NNN..NNN....', '....NN....NN....', '...kkk....kkk...'];
+SPR.girlA = ['.....hhhhhh.....', '....hhhhhhhh....', '...hhhhhhhhhh...', '..hhhffffffhhh..', '..hhffffffffhh..', '..hhfkffffkfhh..', '..hhfkffffkfhh..', '..hhpffrrffphh..', '..hh.ffffff.hh..', '....bbbwwbbb....', '...fbbbbbbbbf...', '..f.bbbbbbbb.f..', '....bbbbbbbb....', '...BBBBBBBBBB...', '...BBBBBBBBBB...', '.....ff..ff.....', '....rrr..rrr....'];
+recolor('boyB', 'boyA', { b: 'g', B: 'G', h: 'H' });
+recolor('boyC', 'boyA', { b: 'r', w: 'y', h: 'k', N: 'V' });
+recolor('boyV', 'boyA', { b: 'v', h: 'H', N: 'B' });
+recolor('girlB', 'girlA', { b: 'y', B: 'n', h: 'H' });
+recolor('girlC', 'girlA', { b: 'g', B: 'G', h: 'k' });
+recolor('girlV', 'girlA', { b: 'w', B: 'r', h: 'N' });
+recolor('girlA', 'girlA', { b: 'p' });
+const withRows = (base, rows) => SPR[base].map((l, i) => rows[i] || l);
+SPR.dajun = withRows('boyA', { 0: '.....GGGGGG.....', 1: '....GGGyyGGG....', 2: '..GGGGGGGGGGGG..', 9: '....gggyyggg....', 10: '...fggGggGggf...', 11: '..f.gggggggg.f..', 12: '....NNNyyNNN....', 13: '....GGGGGGGG....', 14: '....GGG..GGG....', 15: '....GG....GG....' });
+SPR.kahao = withRows('boyA', { 0: '.....yyyyyy.....', 1: '....yyyyyyyy....', 2: '...yyyyyyyyyy...', 9: '....wwwkkwww....', 10: '...fwwwkkwwwf...', 11: '..f.wwwyywww.f..', 12: '....wwwwwwww....', 13: '....rrrrrrrr....', 14: '....fff..fff....', 15: '....ff....ff....' });
+SPR.shengfan = withRows('boyA', { 5: '...kkkkffkkkk...', 6: '....fkffffkf....', 9: '....nnnwwnnn....', 10: '...fnnnrrnnnf...', 11: '..f.nnnrrnnn.f..', 12: '....nnnnnnnn....' });
+SPR.dawei = withRows('boyA', { 0: '......HHHHH.....', 1: '....HHHHHHHHH...', 9: '....vvvwwvvv....', 10: '...fvvvwwvvvf...', 11: '..f.vvvwwvvv.f..', 12: '....vvvvvvvv....' });
+SPR.hongyi = withRows('boyA', { 0: '.....BBBBBB.....', 1: '....BBByyBBB....', 2: '..kkkkkkkkkkkk..', 9: '....BBBwwBBB....', 10: '...fBByBBBBBf...', 11: '..f.BBBBBBBB.f..', 12: '....kkkyykkk....' });
+SPR.badguy = withRows('boyA', { 0: '.....kkkkkk.....', 1: '....kkkkkkkk....', 2: '...kkkkkkkkkk...', 5: '...kkwkkkkwkk...', 9: '....kkkkkkkk....', 10: '...fkkkkkkkkf...', 11: '..f.kkkkkkkk.f..', 12: '....kkkkkkkk....' });
+const PEOPLE = ['boyA', 'girlA', 'boyB', 'girlB', 'boyC', 'girlC', 'boyV', 'girlV'];
+const SAYINGS = ['今天天氣真好！', '我要去上課了～', '剛剛在路上看到一隻小羊！', '要一起吃點心嗎？', '生理期不舒服的話，可以先休息一下。', '熱敷一下肚子會舒服很多喔。', '包包裡放一片備用的衛生棉很安心。', '我正要去找同學。', '傍晚去黃昏市場逛逛吧！'];
+const NAMES = ['小美', '阿傑', '怡君', '柏翰', '雅婷', '家豪', '欣怡', '冠宇'];
+
+/* ---------- 走動的人潮（所有地圖） ---------- */
+const TOWN = {};
+const POOL_DEALS = [deal('coins', 2, 'wood', 1), deal('wood', 2, 'coins', 2), deal('coins', 4, 'ore', 1), deal('ore', 1, 'coins', 3), deal('coins', 6, 'potion', 1), deal('wood', 4, 'ore', 1)];
+function townOf(p) {
+  if (TOWN[p] && TOWN[p].spots === WORLDS[p].spots) return TOWN[p];
+  const spots = WORLDS[p].spots.filter(s => s.y > 120 && s.y < 955 && !String(s.id).startsWith('fish'));
+  const pts = p === 'mt' ? ROUTE.map(q => ({ x: q[0], y: q[1] })) : spots.map(s => ({ x: s.x, y: Math.min(950, s.y + 6) }));
+  const n = p === 'tku' ? 28 : p === 'forest' ? 4 : 8, list = [];
+  for (let i = 0; i < n; i++) {
+    const at = ri(pts.length || 1), q = pts[at] || { x: 240, y: 700 };
+    list.push({ x: q.x, y: q.y, at, way: [], wait: Math.random() * 4, hide: 0, talk: 0, who: PEOPLE[(i + p.length) % PEOPLE.length], name: NAMES[(i * 3 + p.length) % NAMES.length], v: 20 + ri(14), deal: POOL_DEALS[(i + p.length) % POOL_DEALS.length] });
+  }
+  return TOWN[p] = { spots: WORLDS[p].spots, pts, list };
+}
+const hubX = (p, x) => p === 'tku' ? (x < 240 ? 140 : 340) : 240;
+function planWay(p, T_, n) {
+  if (!T_.pts.length) return;
+  if (p === 'mt') { let to = ri(T_.pts.length); const step = to > n.at ? 1 : -1; n.way = []; for (let i = n.at; i !== to; i += step) n.way.push(T_.pts[i + step]); n.at = to; return; }
+  const d = T_.pts[ri(T_.pts.length)], a = hubX(p, n.x), b = hubX(p, d.x);
+  n.way = a === b ? [{ x: a, y: n.y }, { x: a, y: d.y }, d] : [{ x: a, y: n.y }, { x: a, y: 248 }, { x: b, y: 248 }, { x: b, y: d.y }, d];
+}
+function stepTown(p) {
+  if (!WORLDS[p]) return;
+  const T_ = townOf(p);
+  for (const n of T_.list) {
+    if (n.hide > 0) { n.hide -= DT; continue; }
+    if (n.talk > 0) { n.talk -= DT; continue; }
+    if (!n.way.length) {
+      if (n.wait > 0) { n.wait -= DT; continue; }
+      planWay(p, T_, n); n.wait = 1 + Math.random() * 3; continue;
+    }
+    const q = n.way[0], dx = q.x - n.x, dy = q.y - n.y, L = Math.hypot(dx, dy);
+    if (L < 2) { n.way.shift(); if (!n.way.length && Math.random() < 0.7) n.hide = 2 + Math.random() * 4; continue; }   // 走到門口就進去
+    n.x += dx / L * n.v * DT; n.y += dy / L * n.v * DT;
+  }
+  for (let i = 0; i < T_.list.length; i++) for (let j = i + 1; j < T_.list.length; j++) {
+    const a = T_.list[i], b = T_.list[j];
+    if (a.hide <= 0 && b.hide <= 0 && a.talk <= 0 && b.talk <= 0 && T > (a.cool || 0) && T > (b.cool || 0) && Math.hypot(a.x - b.x, a.y - b.y) < 13) { a.talk = b.talk = 2.4; a.cool = b.cool = T + 20; a.lead = true; b.lead = false; }
+  }
+}
+function drawTown(p, cx, cy) {
+  if (!WORLDS[p]) return;
+  const list = townOf(p).list.filter(n => n.hide <= 0).sort((a, b) => a.y - b.y);
+  let covered = false;
+  for (const n of list) {
+    const x = n.x - cx, y = n.y - cy; if (x < -14 || x > vw + 14 || y < -30 || y > vh + 20) continue;
+    shadowE(x, y, 7); spr(n.who, x, y - (n.way.length && n.talk <= 0 ? Math.floor(T * 6 + n.x) % 2 : 0), 1, false, n.way.length && n.talk <= 0 ? Math.floor(T * 6) % 2 + 1 : 0);
+    if (n.talk > 0 && n.lead) { R(x - 2, y - 33, 18, 11, C.white); E(x + 3, y - 28, 3, 3, C.orange); E(x + 3, y - 28, 1, 1, '#ffd86b'); R(x + 9, y - 30, 4, 4, '#8b5a36'); }
+    if (n.y < lamb.y && Math.abs(n.x - lamb.x) < 16 && lamb.y - n.y < 16) covered = true;
+  }
+  if (covered) drawLamb(lamb.x - cx, lamb.y - cy + 2, 1, lamb.dir, 0);
+}
+function meetPerson(n) {
+  n.talk = 4; const d = n.deal;
+  messageBox(n.name, n.name + '：' + pick(SAYINGS), '交易看看', () => tradeSheet('和' + n.name + '交易', [d, POOL_DEALS[ri(POOL_DEALS.length)]]), ['掰掰', () => {}]);
+}
+
+/* ---------- 成績與畢業獎狀 ---------- */
+const points = () => (store.tku.pool ? 3 : 0) + (store.tku.math ? 3 : 0) + (store.tku.eng ? 5 : 0);
+function award(key, label) {
+  if (store.tku[key]) return toast(label + '完成！（這項積分已經拿過了）');
+  store.tku[key] = true; persist(); toast(label + '完成！目前積分 ' + points() + ' / 11');
+  if (points() >= 11 && !store.tku.cert) showCert();
+}
+let certCanvas = null;
+function makeCert() {
+  const cv = document.createElement('canvas'); cv.width = 880; cv.height = 640; const c = cv.getContext('2d');
+  c.fillStyle = '#fff4dd'; c.fillRect(0, 0, 880, 640); c.strokeStyle = '#c9862f'; c.lineWidth = 14; c.strokeRect(18, 18, 844, 604); c.lineWidth = 3; c.strokeRect(40, 40, 800, 560);
+  for (let i = 0; i < 26; i++) { c.fillStyle = ['#f4a6b4', '#ffd95e', '#86aee8', '#7fc29b'][i % 4]; c.beginPath(); c.arc(60 + (i % 13) * 63, i < 13 ? 64 : 576, 7, 0, 7); c.fill(); }
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#6b3a30';
+  c.font = 'bold 62px ' + FONT; c.fillText('遊戲畢業獎狀', 440, 140);
+  c.font = 'bold 36px ' + FONT; c.fillText((store.player || '小羊') + '同學', 440, 240);
+  c.font = '28px ' + FONT; c.fillText('在小遊戲的淡江大學完成游泳救援、', 440, 310); c.fillText('電腦教室數學與英文考試，修滿 11 積分，', 440, 354); c.fillText('特頒此狀，恭喜畢業！', 440, 398);
+  const d = new Date(); c.font = '24px ' + FONT; c.fillText(d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日', 440, 464);
+  c.font = '18px ' + FONT; c.fillStyle = '#a87648'; c.fillText('生理期解憂室・遊戲紀念品（非學校核發）', 440, 536);
+  const lamb_ = sprite('lambF', 0); c.imageSmoothingEnabled = false; c.drawImage(lamb_, 76, 430, lamb_.width * 6, lamb_.height * 6); c.drawImage(sprite('dajun', 0), 700, 420, 108, 114);
+  return cv;
+}
+function showCert() {
+  certCanvas = makeCert();
+  if (!store.tku.cert) { store.tku.cert = true; store.photos.push(certCanvas.toDataURL('image/jpeg', 0.85)); if (store.photos.length > 8) store.photos.shift(); persist(); sfx('win'); }
+  modal = { closable: true, cert: true, draw() {
+    fill(20, 32, 36, 170); rect(0, 0, width, height);
+    const w = Math.min(width - 20, 620 * U, (height - 130 * U) * 1.375), h = w * 640 / 880, x = width / 2 - w / 2, y = height / 2 - h / 2 - 34 * U;
+    drawingContext.drawImage(certCanvas, x, y, w, h);
+    btn('certdl', '下載獎狀', width / 2 - 140 * U, y + h + 14 * U, 130 * U, 44 * U, () => saveImage(certCanvas, '遊戲畢業獎狀.png'), 'blue', 15 * U);
+    btn('close', '收起來', width / 2 + 10 * U, y + h + 14 * U, 130 * U, 44 * U, () => modal = null, 'soft', 15 * U);
+  } };
+}
+
+/* ---------- 考試 ---------- */
+function exam(qs, title, need, done) {
+  let i = 0, right = 0;
+  const next = () => {
+    if (i >= qs.length) return done(right, right >= need);
+    askQuiz(qs[i], title + ' ' + (i + 1) + '/' + qs.length + '（答對 ' + right + '）', ok => { if (ok) right++; i++; next(); });
+    const m = modal, draw0 = m.draw;
+    m.draw = function () { draw0.call(this); btn('quitexam', '放棄考試', width - 108 * U, 6 * U, 100 * U, 28 * U, () => modal = null, 'soft', 12 * U); };
+  };
+  next();
+}
+const DEFENSE_QA = [
+  ['中華民國的「全民國防教育日」是哪一天？', ['9月3日', '10月10日', '12月25日'], '行政院訂 9 月 3 日（軍人節）為全民國防教育日。'],
+  ['中華民國三軍統帥是誰？', ['總統', '行政院院長', '立法院院長'], '憲法規定總統統率全國陸海空軍。'],
+  ['國軍的「三軍」指的是哪三個軍種？', ['陸軍、海軍、空軍', '陸軍、警察、消防', '海軍、海巡、空軍'], '三軍是陸、海、空軍。'],
+  ['依國防法，國防部部長是什麼身分？', ['文官', '現役上將', '現役中將'], '國防部部長為文官職，體現文人領軍。'],
+  ['防空「緊急警報」的聲音是？', ['一長音一短音，重複三次', '一長音 90 秒', '連續短鳴 10 秒'], '長音 15 秒、短音 5 秒、間隔 5 秒，重複 3 次，共 115 秒。'],
+  ['防空「解除警報」的聲音是？', ['一長音 90 秒', '三短音', '一長一短重複'], '解除警報是一聲 90 秒的長音。'],
+  ['在室內聽到空襲警報，比較適當的做法是？', ['關掉瓦斯電源，到避難處所', '走到窗邊拍攝', '搭電梯到頂樓'], '關閉火源電源，到地下室等避難處所，遠離窗戶。'],
+  ['開車時聽到防空警報應該？', ['靠邊停好，聽從指揮避難', '加速開回家', '停在路中央'], '依警察與民防人員引導就近避難。'],
+  ['遇到不確定真假的戰爭消息，應該？', ['向官方管道查證，不轉傳', '馬上分享給所有群組', '自己加上猜測再轉'], '查證再分享，避免假訊息擴散。'],
+  ['防詐騙諮詢專線是幾號？', ['165', '117', '104'], '165 是反詐騙諮詢專線。'],
+  ['火災、救護要打哪個電話？', ['119', '110', '105'], '119 是火警與救護。'],
+  ['報警電話是？', ['110', '119', '113'], '110 是警察報案電話。'],
+  ['手機沒有 SIM 卡或訊號微弱時，緊急求救可撥？', ['112', '999', '123'], '112 是行動電話緊急求救號碼。'],
+  ['傷口大量出血時，最基本的止血方法是？', ['直接加壓止血', '用水一直沖', '讓傷者走動'], '用乾淨布料直接壓住傷口。'],
+  ['燒燙傷急救口訣「沖脫泡蓋送」第一步是？', ['用流動清水沖', '塗牙膏', '剪開水泡'], '先沖水降溫 15 到 30 分鐘。'],
+  ['發現有人沒有反應、沒有正常呼吸，應該？', ['求救打119、CPR並用AED', '先餵他喝水', '等他自己醒來'], '叫、叫、壓、電：確認反應、求救、按壓、使用 AED。'],
+  ['地震當下在室內，建議的保命動作是？', ['趴下、掩護、穩住', '馬上衝下樓梯', '站在窗戶旁'], '趴下、掩護、穩住，停止搖晃後再移動。'],
+  ['緊急避難包裡比較需要放什麼？', ['飲水、乾糧、手電筒、藥品', '大型電視', '易碎擺飾'], '以維生、照明、醫療與證件影本為主。'],
+  ['生理期的同學準備避難包，可以另外放？', ['生理用品與乾淨內褲', '香水收藏', '高跟鞋'], '生理用品是重要的衛生物資，記得放進避難包。'],
+  ['「全民國防」的精神比較接近哪一項？', ['全民一起參與防衛與應變', '只有軍人需要關心', '只有戰時才需要'], '全民國防是軍民一體、平時就準備。'],
+  ['全民國防教育的主管機關，在中央是？', ['國防部', '交通部', '文化部'], '全民國防教育法規定中央主管機關為國防部。'],
+  ['台灣的海岸巡防署隸屬哪個機關？', ['海洋委員會', '教育部', '經濟部'], '海巡署隸屬海洋委員會。'],
+  ['看地圖時，等高線越密集代表？', ['坡度越陡', '地勢越平', '一定是湖泊'], '等高線密，表示短距離內高度變化大。'],
+  ['北半球中午時，太陽大致在哪個方位？', ['南方', '北方', '正下方'], '在台灣多數季節中午太陽偏南，可輔助判斷方向。（夏至前後接近天頂）'],
+  ['下列哪一項是民防或防災時適合做的事？', ['平時認識住家附近的避難處所', '警報時到戶外圍觀', '囤積汽油在房間'], '事先知道避難處所與路線，遇事才不慌。']
+];
+const MATH_QA = [
+  ['解方程式：2x + 5 = 17，x = ？', ['6', '11', '7'], '2x = 12，x = 6。'],
+  ['直角三角形兩股長 6 和 8，斜邊是？', ['10', '14', '12'], '6² + 8² = 100，斜邊 10。'],
+  ['(−3) × (−4) + (−5) = ？', ['7', '−17', '17'], '12 − 5 = 7。'],
+  ['一次函數 y = 3x − 2，當 x = 4 時 y = ？', ['10', '14', '6'], '3×4 − 2 = 10。'],
+  ['(x + 3)(x − 3) 展開是？', ['x² − 9', 'x² + 9', 'x² − 6x'], '平方差公式。'],
+  ['圓的半徑 5，面積是？', ['25π', '10π', '5π'], '面積 = πr²。'],
+  ['√144 = ？', ['12', '14', '72'], '12 × 12 = 144。'],
+  ['三角形內角和是幾度？', ['180 度', '360 度', '90 度'], '三角形內角和 180 度。']
+];
+const ENG_QA = [
+  ['abundant 的意思是？', ['豐富的', '缺乏的', '遙遠的'], 'abundant：大量的、豐富的。'],
+  ['reluctant 的意思是？', ['不情願的', '可靠的', '放鬆的'], 'reluctant：勉強的、不情願的。'],
+  ['environment 的意思是？', ['環境', '娛樂', '鼓勵'], 'environment：環境。'],
+  ['persuade 的意思是？', ['說服', '追求', '流汗'], 'persuade：說服。'],
+  ['significant 的意思是？', ['重要的', '簡單的', '安靜的'], 'significant：重要的、顯著的。'],
+  ['opportunity 的意思是？', ['機會', '反對', '意見'], 'opportunity：機會。'],
+  ['anxious 的意思是？', ['焦慮的', '古老的', '美味的'], 'anxious：焦慮的。'],
+  ['accomplish 的意思是？', ['完成', '陪伴', '指責'], 'accomplish：完成、達成。']
+];
+const three = a => shuffle(a.slice()).slice(0, 3);
+
+/* ---------- 室內佈置用的圖 ---------- */
+const AT = {
+  door: (col, tag) => (x, y) => { R(x - 15, y - 36, 30, 36, C.brown); R(x - 13, y - 34, 26, 34, col || '#c9775a'); R(x - 9, y - 30, 18, 10, '#cfe6f4'); R(x + 6, y - 16, 3, 3, '#ffd95e'); if (tag) signText(tag, x, y - 43); },
+  up: (x, y) => { for (let i = 0; i < 6; i++) { R(x - 18 + i * 6, y - 8 - i * 6, 8, 8 + i * 6, C.brown); R(x - 18 + i * 6, y - 8 - i * 6, 7, 4, C.top); } LINE(x - 18, y - 20, x + 16, y - 52, C.ink, 2); TRI(x - 12, y - 48, 6, 7, '#57977a'); },
+  down: (x, y) => { R(x - 20, y - 26, 40, 26, C.brown); R(x - 18, y - 24, 36, 22, '#4a3a40'); for (let i = 0; i < 5; i++) R(x - 18 + i * 4, y - 22 + i * 5, 36 - i * 8, 3, '#8f8aa8'); LINE(x - 20, y - 36, x + 20, y - 26, C.ink, 2); R(x - 3, y - 44, 6, 6, '#d68a47'); TRI(x, y - 38, 0, 1, '#d68a47'); R(x - 5, y - 39, 11, 2, '#d68a47'); R(x - 2, y - 37, 5, 2, '#d68a47'); },
+  board: words => (x, y) => { R(x - 30, y - 42, 60, 34, '#8b5a36'); R(x - 28, y - 40, 56, 30, '#3f6b55'); words.forEach((w, i) => cap(w, x, y - 33 + i * 9, C.white, 8)); R(x - 16, y - 8, 32, 3, C.top); },
+  screen: (x, y) => { R(x - 30, y - 44, 60, 36, C.ink); R(x - 28, y - 42, 56, 32, '#cfe6f4'); E(x - 8, y - 26, 10, 10, C.pink); R(x + 6, y - 34, 16, 3, C.brown); R(x + 6, y - 27, 12, 3, C.brown); R(x + 6, y - 20, 14, 3, C.brown); },
+  pc: (x, y) => { R(x - 17, y - 14, 34, 4, C.top); R(x - 15, y - 10, 3, 10, C.brown); R(x + 12, y - 10, 3, 10, C.brown); R(x - 11, y - 32, 22, 16, C.ink); R(x - 9, y - 30, 18, 12, Math.floor(T * 2 + x) % 2 ? '#86aee8' : '#a8d8ff'); R(x - 6, y - 28, 9, 1, C.white); R(x - 2, y - 16, 4, 2, C.stone); },
+  desk: who => (x, y) => { if (who) spr(who, x, y - 5, 1); R(x - 17, y - 13, 34, 4, C.top); R(x - 15, y - 9, 3, 9, C.brown); R(x + 12, y - 9, 3, 9, C.brown); R(x - 6, y - 16, 12, 3, C.white); },
+  teacher: who => (x, y) => { person(who, x, y - 10); R(x - 20, y - 14, 40, 14, '#9c6a40'); R(x - 22, y - 17, 44, 4, C.top); itemPix('book', x - 10, y - 21, 0.6); itemPix('apple', x + 12, y - 20, 0.6); },
+  stand: (who, tag) => (x, y) => { person(who, x, y); if (tag) signText(tag, x, y - 27); },
+  meeting: (x, y) => { for (const [a, w] of [[-20, 'boyV'], [0, 'girlV'], [20, 'boyB']]) spr(w, x + a, y - 14, 1); E(x, y - 10, 34, 10, '#8b5a36'); E(x, y - 12, 32, 8, C.top); for (const a of [-16, 2, 18]) R(x + a - 4, y - 14, 8, 4, C.white); },
+  food: (x, y) => { R(x - 26, y - 18, 52, 18, '#9c6a40'); R(x - 28, y - 21, 56, 4, C.cream); for (const [a, k] of [[-18, 'apple'], [-6, 'cabbage'], [6, 'carrot'], [18, 'cup']]) itemPix(k, x + a, y - 27, 0.7); person('girlV', x, y - 30, 0.9); },
+  table: (x, y) => { spr('boyA', x - 16, y - 6, 1); spr('girlB', x + 16, y - 6, 1); E(x, y - 8, 22, 8, C.brown); E(x, y - 10, 20, 6, C.top); itemPix('cup', x - 5, y - 13, 0.6); itemPix('apple', x + 6, y - 13, 0.6); },
+  stage: (x, y) => { R(x - 36, y - 40, 72, 32, '#8e3a32'); for (let i = -34; i < 36; i += 8) R(x + i, y - 40, 3, 32, '#b4503f'); R(x - 38, y - 10, 76, 10, '#c9a878'); person('girlA', x - 12, y - 8); person('boyC', x + 12, y - 8); for (const a of [-26, 0, 26]) E(x + a, y - 44, 4, 3, '#ffd95e'); },
+  seats: (x, y) => { for (let r = 0; r < 2; r++) for (let i = 0; i < 4; i++) { const px = x - 24 + i * 16, py = y - 12 + r * 12; R(px - 6, py - 8, 12, 9, '#5f83c4'); if ((i + r) % 3 !== 1) E(px, py - 11, 5, 5, ['#6b4038', '#4a2c35', '#8c584a'][(i + r) % 3]); } },
+  rail: (x, y) => { R(x - 36, y - 18, 72, 4, C.top); for (let i = -34; i < 36; i += 10) R(x + i, y - 14, 3, 14, C.brown); },
+  hoop: (x, y) => { R(x - 2, y - 46, 4, 46, C.stone); R(x - 16, y - 58, 32, 20, C.white); R(x - 6, y - 50, 12, 9, '#d45a66'); R(x - 4, y - 48, 8, 6, C.white); R(x - 9, y - 40, 18, 2, C.orange); for (let i = -7; i <= 7; i += 4) LINE(x + i, y - 38, x + i * 0.6, y - 30, C.stone, 1); E(x + 16, y - 5, 5, 5, '#e8823a'); },
+  flag: (x, y) => { R(x - 30, y - 16, 60, 16, '#c9775a'); R(x - 32, y - 19, 64, 4, C.cream); R(x - 1, y - 62, 3, 44, C.stone); R(x + 2, y - 62, 22, 14, '#86aee8'); E(x + 13, y - 55, 4, 4, C.white); person('boyV', x - 18, y - 18); },
+  track: (x, y) => { R(x - 24, y - 6, 48, 6, C.white); R(x - 22, y - 24, 3, 22, C.stone); R(x + 19, y - 24, 3, 22, C.stone); R(x - 22, y - 26, 44, 7, C.pink); signText('起跑線', x, y - 32); },
+  net: col => (x, y) => { R(x - 34, y - 30, 3, 30, C.stone); R(x + 31, y - 30, 3, 30, C.stone); R(x - 34, y - 30, 68, 3, C.white); for (let i = -30; i < 32; i += 7) R(x + i, y - 28, 1, 12, C.cream); for (const j of [-22, -16]) R(x - 32, y + j, 64, 1, C.cream); E(x + 14, y - 40 - Math.abs(Math.sin(T * 3)) * 8, 4, 4, col); },
+  pingpong: (x, y) => { R(x - 26, y - 16, 52, 6, '#3f7a8c'); R(x - 1, y - 22, 2, 8, C.white); R(x - 23, y - 10, 3, 10, C.ink); R(x + 20, y - 10, 3, 10, C.ink); person('boyB', x - 34, y - 2); person('girlC', x + 34, y - 2); const k = Math.sin(T * 4); E(x + k * 22, y - 24 - Math.abs(Math.cos(T * 4)) * 6, 2, 2, C.white); },
+  locker: (x, y) => { for (let i = 0; i < 4; i++) { R(x - 30 + i * 15, y - 42, 14, 42, C.brown); R(x - 29 + i * 15, y - 41, 12, 40, ['#86aee8', '#a8d8ff'][i % 2]); R(x - 26 + i * 15, y - 36, 6, 2, C.ink); R(x - 20 + i * 15, y - 22, 2, 4, C.stone); } },
+  bench: (x, y) => { R(x - 24, y - 12, 48, 5, C.top); R(x - 20, y - 7, 3, 7, C.brown); R(x + 17, y - 7, 3, 7, C.brown); R(x - 8, y - 17, 14, 5, C.pink); itemPix('bag', x + 14, y - 19, 0.6); },
+  shower: (x, y) => { R(x - 16, y - 46, 32, 46, '#cfe6f4'); R(x - 16, y - 46, 32, 3, C.stone); R(x - 4, y - 43, 10, 4, C.stone); for (let i = 0; i < 10; i++) R(x - 8 + (i % 4) * 5, y - 38 + (i * 7 + T * 30) % 32, 1, 3, '#5f83c4'); },
+  toilet: (x, y) => { R(x - 16, y - 44, 32, 44, C.brown); R(x - 14, y - 42, 28, 42, '#e8eef4'); R(x - 8, y - 28, 16, 9, C.white); E(x, y - 14, 9, 5, C.white); E(x, y - 15, 6, 3, '#a8d8ff'); R(x - 5, y - 10, 10, 9, C.white); },
+  bin: (x, y) => { R(x - 7, y - 18, 14, 18, '#57977a'); R(x - 9, y - 21, 18, 4, C.brown); },
+  sink: (x, y) => { R(x - 24, y - 46, 48, 22, C.brown); R(x - 22, y - 44, 44, 18, '#cfe6f4'); LINE(x - 16, y - 30, x - 6, y - 42, C.white, 2); R(x - 26, y - 18, 52, 8, C.white); R(x - 22, y - 10, 4, 10, C.stone); R(x + 18, y - 10, 4, 10, C.stone); for (const a of [-12, 12]) { R(x + a - 1, y - 24, 2, 6, C.stone); R(x + a - 4, y - 24, 6, 2, C.stone); } },
+  tub: (x, y) => { E(x, y - 10, 30, 12, C.stone); E(x, y - 13, 28, 9, C.white); E(x, y - 14, 24, 6, '#a8d8ff'); for (const [a, b] of [[-12, -18], [4, -20], [14, -16]]) E(x + a, y + b, 4, 4, C.white); E(x - 2, y - 17, 4, 3, '#ffd95e'); },
+  dbed: col => (x, y) => { R(x - 28, y - 42, 4, 42, C.brown); R(x + 24, y - 42, 4, 42, C.brown); for (const h of [8, 30]) { R(x - 26, y - h - 8, 52, 8, C.white); R(x - 12, y - h - 8, 38, 8, col); R(x - 24, y - h - 12, 11, 6, C.cream2); R(x - 28, y - h, 56, 3, C.brown); } for (let i = 0; i < 4; i++) R(x + 16, y - 30 + i * 7, 8, 2, C.top); },
+  wardrobe: (x, y) => { R(x - 22, y - 46, 44, 46, C.brown); R(x - 20, y - 44, 19, 42, '#d9a66c'); R(x + 1, y - 44, 19, 42, '#d9a66c'); R(x - 4, y - 24, 2, 7, C.ink); R(x + 3, y - 24, 2, 7, C.ink); },
+  lab: (x, y) => { R(x - 26, y - 15, 52, 15, '#66728f'); R(x - 28, y - 18, 56, 4, C.white); for (const [a, c] of [[-16, '#d45a66'], [0, '#ffd95e'], [16, '#5f83c4']]) { R(x + a - 2, y - 32, 4, 8, C.stone); E(x + a, y - 23, 6, 5, c); E(x + a + Math.sin(T * 3 + a) * 2, y - 38 - (T * 8 + a) % 6, 1, 1, c); } },
+  pipes: (x, y) => { R(x - 28, y - 16, 56, 4, C.top); R(x - 24, y - 12, 3, 12, C.brown); R(x + 21, y - 12, 3, 12, C.brown); for (let i = 0; i < 4; i++) R(x - 24 + i * 12, y - 28 + (i % 2) * 6, 14, 5, '#86aee8'); E(x + 18, y - 22, 6, 6, '#d68a47'); E(x + 18, y - 22, 2, 2, C.brown); },
+  lifering: (x, y) => { R(x - 2, y - 34, 4, 34, C.stone); E(x, y - 36, 13, 13, '#d45a66'); E(x, y - 36, 7, 7, C.water3); R(x - 2, y - 49, 4, 7, C.white); R(x - 2, y - 30, 4, 7, C.white); R(x - 13, y - 38, 7, 4, C.white); R(x + 6, y - 38, 7, 4, C.white); },
+  pool: (x, y) => { R(x - 24, y - 6, 48, 6, C.cream); for (const a of [-10, 8]) { R(x + a, y - 30, 3, 28, C.stone); } for (let i = 0; i < 4; i++) R(x - 10, y - 26 + i * 6, 20, 2, C.stone); }
+};
+
+/* ---------- 房間資料 ---------- */
+const RM = {};
+const COLX = [0.16, 0.5, 0.84], ROWY = [0.03, 0.37, 0.69, 0.99];
+const ob = (name, col, row, art, extra) => Object.assign({ id: 'r_' + col + row, name, x: COLX[col], y: ROWY[row], art }, extra);
+const door = (name, col, row, to, color) => ob(name, col, row, AT.door(color), { to });
+const stairUp = (to, col, row) => ob('上樓', col === undefined ? 2 : col, row === undefined ? 0 : row, AT.up, { to, stair: true });
+const stairDown = (to, col, row) => ob('下樓', col === undefined ? 0 : col, row === undefined ? 0 : row, AT.down, { to, stair: true });
+const playOb = (name, col, row, art, game) => ob(name, col, row, art, { act: () => mini(game) });
+const sitOb = (name, col, row, art) => ob(name, col, row, art, { sit: true });
+const sayOb = (name, col, row, art, text) => ob(name, col, row, art, { act: () => messageBox(name, text, '知道了', () => {}) });
+const LOOK = { wood: ['#c99b6a', '#b07a4e', '#8f6248'], mint: ['#dce9e4', '#cfd8e8', '#e8eef4'], sky: ['#cfe0f4', '#e6ddc8', '#cfc4a8'], pink: ['#f7dbe0', '#f1cfc8', '#f9e2dc'], sun: ['#fff0b8', '#e2bd84', '#d3a96c'], lilac: ['#e4dcf0', '#cdbfa8', '#b9a98f'], green: ['#d8efe6', '#b9d9b0', '#a3c99a'], tile: ['#cfe6f4', '#dce9e4', '#ffffff'], night: ['#66728f', '#8f8aa8', '#7d789a'], brick: ['#e8c5a8', '#c9a878', '#b08f60'] };
+function room(key, title, up, look, objs, o) { RM[key] = Object.assign({ title, up, look: LOOK[look], objs, walkers: 3 }, o); }
+
+/* 驚聲大樓 */
+room('js1', '驚聲大樓 1F', null, 'brick', () => [door('視聽會議室', 0, 0, 'jsav', '#8e3a32'), door('辦公室', 1, 0, 'jsoff', '#57977a'), stairUp('js2'), ob('大廳服務台', 0, 2, (x, y) => counterPix(x, y, 'girlV'), { act: () => messageBox('服務台', '一樓有視聽會議室和辦公室，二樓是國防課教室，三樓是達軍老師辦公室。\n目前積分：' + points() + ' / 11', '知道了', () => {}, store.tku.cert ? ['看畢業獎狀', showCert] : null) }), playOb('公告欄找碴', 2, 2, AT.board(['校園公告', '找不同']), 'odd')], { walkers: 5 });
+room('jsav', '視聽會議室', 'js1', 'night', () => [ob('投影螢幕', 1, 0, AT.screen, { act: () => mini('engpair') }), sitOb('左側座位', 0, 2, AT.seats), sitOb('右側座位', 2, 2, AT.seats), playOb('燈光控制台', 2, 0, AT.pc, 'lights'), sitOb('後排座位', 1, 3, AT.seats)], { walkers: 3 });
+room('jsoff', '辦公室（開會中）', 'js1', 'wood', () => [sayOb('會議桌', 1, 1, AT.meeting, '老師們正在開會：「下週的防災演練要記得提醒同學。」'), ob('書櫃', 0, 0, (x, y) => shelfPix(x, y, 1), { act: () => readBook(LIB[0].books[0]) }), playOb('待改考卷', 2, 2, deskPix, 'grade'), sayOb('白板', 2, 0, AT.board(['會議紀錄', '防災演練']), '本週議題：校園安全與防災演練。')], { walkers: 2 });
+room('js2', '驚聲大樓 2F', 'js1', 'sky', () => [door('國防教室 A', 0, 1, 'js2a', '#57977a'), door('國防教室 B', 1, 1, 'js2b', '#5f83c4'), door('國防教室 C', 2, 1, 'js2c', '#8b6fae'), stairDown('js1'), stairUp('js3'), sitOb('走廊長椅', 1, 3, AT.bench)], { walkers: 4, landing: true });
+for (const [k, n] of [['js2a', 'A'], ['js2b', 'B'], ['js2c', 'C']])
+  room(k, '國防教室 ' + n, 'js2', 'green', () => [sayOb('黑板', 0, 0, AT.board(['全民國防', '教室 ' + n]), '黑板上寫著：防空警報怎麼分辨、避難包要放什麼。考前看一下很有幫助。'), ob('達軍老師', 1, 0, AT.teacher('dajun'), { act: defenseClass }), sitOb('前排座位', 0, 2, AT.desk('girlA')), sitOb('中間座位', 1, 2, AT.desk()), sitOb('後排座位', 2, 2, AT.desk('boyB'))], { walkers: 2, enter: defenseClass });
+room('js3', '達軍老師辦公室', 'js2', 'wood', () => [stairDown('js2'), ob('書櫃', 1, 0, (x, y) => shelfPix(x, y, 2), { act: () => readBook(LIB[1].books[0]) }), ob('達軍老師', 2, 1, AT.stand('dajun'), { act: meetDajun }), playOb('辦公桌（地圖記路）', 0, 2, deskPix, 'path'), sitOb('沙發', 2, 3, (x, y) => sofaPix(x, y, '#57977a'))], { walkers: 0, enter: meetDajun });
+function meetDajun() {
+  dialog([['達軍', '小羊你來啦，這裡是我的辦公室。'], ['達軍', '全民國防的知識很重要，請到二樓的教室考試。'], ['小羊', '好的老師，我這就下樓！']], () => {});
+}
+function defenseClass() {
+  dialog([['達軍', '同學好，歡迎來上全民國防課。'], ['小羊', '老師好！'], ['達軍', '鐘聲響了就發考卷，一共 25 題，答對 95%（24 題）可以和我合照。']], () => {
+    sfx('bell'); setTimeout(() => sfx('bell'), 500);
+    messageBox('噹～噹～噹～', '老師發下考卷了。共 25 題簡易國防知識題。', '開始作答', () => exam(shuffle(DEFENSE_QA.slice()), '國防考卷', 24, (right, pass) => {
+      if (pass) { store.tku.def = true; store.coins += 10; persist(); messageBox('考試通過！', '答對 ' + right + ' / 25。\n達軍：很好！來跟老師合照一張。金幣 +10', '合照', () => defensePhoto()); }
+      else messageBox('考試結束', '答對 ' + right + ' / 25，需要 24 題。\n達軍：沒關係，複習後隨時可以再考。', '知道了', () => {});
+    }), ['先不要', () => {}]);
+  });
+}
+function defensePhoto() { snapshot('小羊和達軍老師', () => { R(30, 40, 120, 70, '#8b5a36'); R(34, 44, 112, 62, '#3f6b55'); cap('全民國防課 滿分紀念', 90, 75, C.white, 9); shadowE(62, 184, 18); drawLamb(62, 186, 3, 'd', 0); spr('dajun', 122, 186, 3.4); heart2(90, 130); }); }
+
+/* 女生宿舍 */
+for (const f of [1, 2]) {
+  room('dorm' + f, '女生宿舍 ' + f + 'F', f === 1 ? null : 'dorm1', 'pink', () => [door('房間', 0, 1, 'droom' + f, '#d45a66'), door('廁所', 1, 1, 'dwc' + f, '#86aee8'), door('浴室', 2, 1, 'dbath' + f, '#57977a'), f === 1 ? stairUp('dorm2') : stairDown('dorm1'), f === 1 ? ob('舍監阿姨', 0, 2, (x, y) => counterPix(x, y, 'girlV'), { act: () => messageBox('舍監阿姨', '阿姨：生理期不舒服可以多休息，櫃子裡有熱水袋可以借。', '謝謝阿姨', () => {}) }) : sitOb('交誼廳沙發', 0, 3, (x, y) => sofaPix(x, y, '#d45a66')), playOb('週期小卡桌', 2, 3, deskPix, 'cyclepair')], { walkers: 3, landing: f === 2 });
+  room('droom' + f, '宿舍房間 ' + f + '0' + (f + 1), 'dorm' + f, 'lilac', () => [sitOb('上下舖', 0, 0, AT.dbed(f === 1 ? '#f4a6b4' : '#86aee8')), playOb('衣櫃（生理小包）', 2, 0, AT.wardrobe, 'pack'), playOb('書桌', 1, 1, deskPix, f === 1 ? 'cyclepair' : 'engpair'), sayOb('熱水袋', 0, 2, (x, y) => { R(x - 9, y - 16, 18, 16, '#d45a66'); R(x - 4, y - 21, 8, 6, C.brown); R(x - 4, y - 11, 8, 6, C.pink); }, '熱敷可以幫助舒緩經痛，水溫不要太高，隔著布比較安全。'), sitOb('小地毯', 1, 3, (x, y) => { E(x, y - 4, 20, 7, C.pink); E(x, y - 4, 14, 4, C.cream2); })], { walkers: 1 });
+  room('dwc' + f, f + 'F 女生廁所', 'dorm' + f, 'tile', () => [playOb('廁所隔間', 0, 0, AT.toilet, 'padchange'), playOb('洗手台', 1, 0, AT.sink, 'wash'), sayOb('垃圾桶', 2, 1, AT.bin, '用過的衛生棉捲好、包起來丟垃圾桶，不要沖進馬桶。')], { walkers: 2 });
+  room('dbath' + f, f + 'F 浴室', 'dorm' + f, 'tile', () => [playOb('淋浴間', 0, 0, AT.shower, 'temp'), sayOb('浴缸', 2, 1, AT.tub, '經期可以照常洗澡，保持清潔。淋浴是方便的選擇。'), ob('置物架', 1, 0, medShelf, { act: () => mini('shell') })], { walkers: 1 });
+}
+
+/* 學餐 */
+room('cafe', '學生餐廳', null, 'sun', () => [playOb('餐點櫃台', 0, 0, AT.food, 'cafe'), playOb('飲料吧', 2, 0, AT.food, 'drinks'), sitOb('靠窗餐桌', 0, 2, AT.table), sitOb('中間餐桌', 1, 1, AT.table), sitOb('角落餐桌', 2, 2, AT.table), sayOb('營養小看板', 1, 0, AT.board(['均衡飲食', '多喝溫水']), '三餐均衡、適量補充含鐵食物（深綠色蔬菜、紅肉、豆類）。')], { walkers: 7 });
+
+/* 圖書館 */
+const shelves = f => [0, 1, 2].map(i => ob(LIB[f % LIB.length].books[i % LIB[f % LIB.length].books.length].t, i, 0, (x, y) => shelfPix(x, y, i + f), { act: () => readBook(LIB[f % LIB.length].books[i % LIB[f % LIB.length].books.length]) }));
+function askDesk() {
+  const qa = [['書在哪裡借？', '把想看的書拿到一樓櫃台登記就可以借囉。書櫃上的書點一下就能翻開。'], ['自習室在哪？', '三樓，隨時可以自由進出。'], ['生理期相關的書？', '各樓層書櫃都有，三樓自習室旁也很安靜，適合慢慢看。']];
+  sheet('圖書館櫃台', function (x, y, w) { para('館員：有什麼問題嗎？', x, y - 6 * U, w, 14 * U, C.brown, CENTER, true); qa.forEach((q, i) => btn('ask' + i, q[0], x + 14 * U, y + 30 * U + i * 56 * U, w - 28 * U, 46 * U, () => messageBox('館員', q[1], '謝謝', () => {}), 'main', 15 * U)); }, 360 * U);
+}
+room('lib1', '淡大圖書館 1F', null, 'wood', () => [...shelves(0), ob('服務櫃台', 0, 2, (x, y) => counterPix(x, y, 'keeper'), { act: askDesk }), stairUp('lib2', 2, 2), playOb('還書推車', 1, 3, (x, y) => { R(x - 16, y - 18, 32, 12, '#8b5a36'); for (let i = 0; i < 6; i++) R(x - 14 + i * 5, y - 28, 4, 10, ['#d45a66', '#5f83c4', '#57977a'][i % 3]); E(x - 11, y - 3, 3, 3, C.ink); E(x + 11, y - 3, 3, 3, C.ink); }, 'booktitle')], { walkers: 4 });
+room('lib2', '淡大圖書館 2F', 'lib1', 'sky', () => [...shelves(1), stairDown('lib1', 0, 1), stairUp('lib3', 2, 1), playOb('電腦區', 1, 1, AT.pc, 'typing'), sitOb('沙發休息區', 0, 3, (x, y) => sofaPix(x, y, '#d68a47')), ob('電腦二號', 2, 3, AT.pc, { act: () => mini('pipe') })], { walkers: 3, landing: true });
+room('lib3', '淡大圖書館 3F', 'lib2', 'lilac', () => [...shelves(2), stairDown('lib2', 0, 1), door('自習室', 2, 1, 'libs', '#8b6fae'), sitOb('窗邊座位', 1, 3, deskPix)], { walkers: 3, landing: true });
+room('libs', '自習室', 'lib3', 'night', () => [sitOb('座位一', 0, 1, AT.desk('girlB')), sitOb('座位二', 1, 1, deskPix), sitOb('座位三', 2, 1, AT.desk('boyV')), playOb('筆記本', 1, 2, deskPix, 'stars'), sayOb('安靜牌', 1, 0, AT.board(['請保持', '安靜']), '自習室裡小聲說話，大家一起專心。')], { walkers: 3 });
+
+/* 活動中心 */
+room('act1', '活動中心 1F', null, 'wood', () => [playOb('舞台', 1, 0, AT.stage, 'lights'), sitOb('左座位區', 0, 2, AT.seats), sitOb('中座位區', 1, 2, AT.seats), sitOb('右座位區', 2, 2, AT.seats), stairUp('act2', 2, 0), playOb('社團攤位', 0, 0, (x, y) => building('stall', x, y, '#8b6fae', null), 'color')], { walkers: 7 });
+room('act2', '活動中心 2F 看台', 'act1', 'night', () => [playOb('往下看舞台找人', 1, 1, AT.rail, 'odd'), stairDown('act1', 0, 3), sitOb('看台左座', 0, 2, AT.seats), sitOb('看台右座', 2, 2, AT.seats)], {
+  walkers: 4, landing: true, below: true,
+  back(r) { const cx = vw / 2, top = r.y - 26; R(cx - 52, top, 104, 34, '#8e3a32'); R(cx - 56, top + 30, 112, 8, '#c9a878'); for (let i = -46; i < 50; i += 10) R(cx + i, top, 3, 30, '#b4503f'); for (const [a, w] of [[-20, 'girlA'], [0, 'boyC'], [20, 'girlB']]) spr(w, cx + a, top + 31 - (Math.floor(T * 3 + a) % 2), 0.9); for (let j = 0; j < 2; j++) for (let i = 0; i < 9; i++) E(cx - 48 + i * 12, top + 48 + j * 10, 3, 3, ['#6b4038', '#4a2c35', '#8c584a'][(i + j) % 3]); R(0, r.y + r.h * 0.22, vw, 4, C.top); for (let x = 4; x < vw; x += 14) R(x, r.y + r.h * 0.22, 3, 14, C.brown); }
+});
+
+/* 操場 */
+room('field', '操場', null, 'green', () => [playOb('籃球場', 0, 0, AT.hoop, 'hoop'), playOb('司令台', 1, 0, AT.flag, 'flag'), playOb('大操場跑道', 2, 3, AT.track, 'sprint'), sitOb('樹下草地', 0, 3, (x, y) => { treePix(x, y - 2, 2); })], {
+  walkers: 3, outdoor: true,
+  back(r) { const cx = vw / 2, cy = r.y + r.h * 0.6, rx = r.w * 0.46, ry = r.h * 0.34; E(cx, cy, rx, ry, C.white); E(cx, cy, rx - 2, ry - 2, '#c9674a'); E(cx, cy, rx - 12, ry - 11, C.white); E(cx, cy, rx - 14, ry - 13, C.grass); for (let i = -2; i <= 2; i++) R(cx + i * 12 - 4, cy - ry * 0.45, 8, ry * 0.9, C.grass2); for (let i = 0; i < 5; i++) { const a = T * (0.5 + i * 0.07) + i * 1.3, x = cx + Math.cos(a) * (rx - 7), y = cy + Math.sin(a) * (ry - 6); shadowE(x, y, 6); spr(PEOPLE[i], x, y, 1, false, Math.floor(T * 8 + i) % 2 + 1); } R(4, r.y - 34, vw * 0.3, 30, '#d68a47'); R(6, r.y - 32, vw * 0.3 - 4, 26, '#e8c078'); }
+});
+
+/* 游泳館 */
+function needChange() { return !S7.swim; }
+const S7 = { swim: false, rescue: { st: 'idle', t: 0, x: 0.6, y: 0.55 } };
+room('pool1', '游泳館 1F 更衣室', null, 'tile', () => [ob('卡號老師', 1, 1, AT.stand('kahao', '卡號'), { act: () => dialog([['卡號', needChange() ? '先到更衣室換衣服，再上二樓游泳池喔。' : '換好啦！上二樓下水吧。']], () => {}) }), door('男更衣室', 0, 0, 'chM', '#5f83c4'), door('女更衣室', 2, 0, 'chF', '#d45a66'), ob('上樓', 2, 2, AT.up, { stair: true, act: () => needChange() ? dialog([['卡號', '等一下！要先到更衣室換衣服喔。']], () => {}) : goRoom('pool2') }), sayOb('泳池守則', 0, 2, AT.board(['下水前暖身', '不奔跑']), '下水前先暖身，不奔跑、不推人。生理期想游泳，可以依自己身體狀況使用棉條或月亮杯。')], { walkers: 3, enter: () => { if (needChange()) dialog([['卡號', '小羊，歡迎來游泳館！我是游泳老師卡號。'], ['卡號', '先去更衣室換衣服吧。'], ['小羊', '好～']], () => {}); } });
+for (const [k, n] of [['chM', '男'], ['chF', '女']])
+  room(k, n + '更衣室', 'pool1', 'mint', () => [playOb('置物櫃', 0, 0, AT.locker, 'pairsLocker'), ob('換上泳衣', 1, 1, AT.bench, { act: () => { S7.swim = !S7.swim; sfx('get'); toast(S7.swim ? '換好泳衣了！可以上二樓' : '換回原本的衣服了'); } }), sayOb('淋浴區', 2, 0, AT.shower, '下水前和上岸後都沖一下身體。')], { walkers: 2 });
+function kahaoAct() {
+  const q = S7.rescue;
+  if (q.st === 'idle') return dialog([['卡號', S7.swim ? '暖身好了嗎？下去游泳吧！' : '你還沒換衣服喔。']], () => { if (S7.swim) startSwim(); });
+  if (q.st === 'swim') return dialog([['卡號', '游得不錯！也要隨時注意身邊的同學。']], () => {});
+  if (q.st === 'drown') return messageBox('快告訴老師！', '有同學溺水了！', '老師！快拿救生圈！', () => dialog([['卡號', '收到！不要自己下水硬拉，看我丟救生圈！']], () => { q.st = 'throw'; q.t = 0; sfx('splash'); }));
+  if (q.st === 'throw') return toast('老師正在救人！');
+  dialog([['卡號', '剛剛反應很好。想再練習一次嗎？']], () => { q.st = 'idle'; });
+}
+function startSwim() { if (!S7.swim) return toast('先回一樓更衣室換衣服'); const q = S7.rescue; if (q.st !== 'idle' && q.st !== 'done') return; q.st = 'swim'; q.t = 0; S.lx = 0.3; S.ly = 0.6; S.goal = null; S.sit = null; sfx('splash'); toast('噗通！游游看'); }
+const inPool = (x, y) => x > 0.07 && x < 0.93 && y > 0.26 && y < 0.84;
+room('pool2', '游泳館 2F 游泳池', 'pool1', 'tile', () => {
+  const q = S7.rescue, list = [ob('卡號老師', 1, 0, AT.stand('kahao', '卡號'), { act: kahaoAct }), stairDown('pool1', 0, 0), ob('救生圈架', 2, 0, AT.lifering, { act: () => toast(q.st === 'drown' ? '快叫老師來處理！' : '救生圈，緊急時使用。') }), ob('下水游泳', 0, 3, AT.pool, { act: () => q.st === 'idle' || q.st === 'done' ? startSwim() : toast('你已經下過水了') })];
+  if (q.st === 'drown') list.push({ id: 'victim', name: '救命！', x: q.x, y: q.y, lab: 40, art: () => {}, act: () => toast('不要自己下水硬拉！快去找卡號老師') });
+  return list;
+}, {
+  walkers: 0, landing: true,
+  enter() { const q = S7.rescue; if (q.st !== 'done') q.st = 'idle'; q.t = 0; if (S7.swim && q.st === 'idle') dialog([['卡號', '換好了啊！來，下去游泳吧。']], startSwim); else if (!S7.swim) toast('換好泳衣才能下水'); },
+  update() {
+    const q = S7.rescue; q.t += DT;
+    if (q.st === 'swim' && q.t > 7) { q.st = 'drown'; q.t = 0; sfx('splash'); toast('有人溺水了！快找卡號老師！'); }
+    if (q.st === 'throw' && q.t > 3.4) { q.st = 'done'; q.t = 0; dialog([['同學', '咳咳…謝謝你們！'], ['卡號', '你做得很好：發現有人溺水，立刻找大人、用救生圈，不貿然下水。']], () => award('pool', '游泳館救援任務（3 積分）')); }
+  },
+  back(r) {
+    const x = r.x + 0.07 * r.w, y = r.y + 0.26 * r.h, w = 0.86 * r.w, h = 0.58 * r.h; R(x - 4, y - 4, w + 8, h + 8, C.white); R(x, y, w, h, '#7ec8e3');
+    for (let j = 1; j < 4; j++) for (let i = 0; i < w; i += 6) R(x + i, y + h * j / 4, 3, 2, (i / 6) % 2 ? '#d45a66' : C.white);
+    for (let i = 0; i < 18; i++) R(x + (i * 37 + T * 8) % (w - 6), y + (i * 23) % (h - 2), 5, 1, C.foam);
+    for (let i = 0; i < 2; i++) { const px = x + ((T * (12 + i * 5) + i * 40) % (w - 16)) + 8, py = y + h * (i ? 0.87 : 0.13); E(px, py, 5, 5, '#ffdcc4'); E(px, py - 3, 5, 3, i ? '#d45a66' : '#5f83c4'); R(px - 11, py + 2, 5, 1, C.white); }
+  },
+  front(r) {
+    const q = S7.rescue, vx = r.x + q.x * r.w, vy = r.y + q.y * r.h;
+    const head = (x, y) => { spr('boyB', x, y + 12, 1.2); R(x - 12, y - 1, 24, 14, '#7ec8e3'); R(x - 9, y - 1, 18, 1, C.foam); };
+    if (q.st === 'drown') { const b = Math.sin(T * 9) * 2; head(vx, vy + b); R(vx - 14, vy - 9 - b, 3, 7, '#ffdcc4'); R(vx + 11, vy - 7 + b, 3, 7, '#ffdcc4'); for (let i = 0; i < 6; i++) E(vx + Math.cos(i + T * 4) * 16, vy + 5 + Math.sin(i * 2 + T * 4) * 4, 2, 1, C.white); }
+    if (q.st === 'throw') { const tx = r.x + 0.5 * r.w, ty = r.y + 0.08 * r.h, k = Math.min(1, q.t / 1.1), pull = constrain((q.t - 1.6) / 1.6, 0, 1), px = lerp(vx, tx + 16, pull), py = lerp(vy, ty + 10, pull), rx = k < 1 ? lerp(tx, vx, k) : px, ry = k < 1 ? lerp(ty - 14, vy, k) - Math.sin(k * PI) * 30 : py; head(px, py); LINE(tx, ty - 12, rx, ry, C.cream, 1); E(rx, ry + 2, 12, 7, '#d45a66'); E(rx, ry + 2, 6, 3, '#7ec8e3'); R(rx - 2, ry - 5, 4, 4, C.white); }
+  }
+});
+GAMES.pairsLocker = pairGame('置物櫃配對', '鑰匙號碼配對，找到兩張一樣的。', [['07', '07'], ['12', '12'], ['23', '23'], ['38', '38'], ['45', '45'], ['56', '56']]);
+
+/* 科學館、傳播館、體育館 */
+room('sci', '科學館 導師辦公室', null, 'mint', () => [ob('實驗桌', 1, 0, AT.lab, { act: () => mini('color') }), playOb('老師座位', 0, 2, AT.teacher('girlV'), 'grade'), playOb('研究電腦', 2, 2, AT.pc, 'pipe'), sayOb('星象海報', 0, 0, AT.board(['科學館', '導師辦公室']), '老師們在這裡備課，歡迎進來請教問題。'), sitOb('訪客沙發', 1, 3, (x, y) => sofaPix(x, y, '#5f83c4'))], { walkers: 6 });
+room('comm', '傳播館', null, 'lilac', () => [door('男廁所', 0, 0, 'commM', '#5f83c4'), door('大教室', 1, 0, 'commC', '#d68a47'), door('女廁所', 2, 0, 'commF', '#d45a66'), playOb('攝影區', 0, 2, AT.screen, 'odd'), playOb('廣播台', 2, 2, AT.pc, 'drip'), sitOb('等候長椅', 1, 3, AT.bench)], { walkers: 5 });
+for (const [k, n] of [['commM', '男'], ['commF', '女']])
+  room(k, n + '廁所', 'comm', 'tile', () => [playOb('廁所隔間', 0, 0, AT.toilet, n === '女' ? 'padchange' : 'lights'), playOb('洗手台', 1, 0, AT.sink, 'wash'), sayOb('烘手機', 2, 1, (x, y) => { R(x - 10, y - 30, 20, 18, C.white); R(x - 6, y - 12, 12, 3, C.stone); }, '洗完手擦乾，細菌比較不容易留在手上。')], { walkers: 2 });
+function meetDawei() { dialog([['答威', '嗨小羊！這顆巧克力送你。'], ['小羊', '哇，謝謝老師！'], ['答威', '吃完記得去文館的 L110 上課喔。']], () => { store.choco++; persist(); sfx('get'); toast('獲得巧克力！目前 ' + store.choco + ' 顆'); }); }
+function meetSheng() { dialog([['盛飯', '唉…我也不想當老師。'], ['小羊', '老、老師？'], ['盛飯', '算了，你去 L105 上電腦課吧。']], () => {}); }
+room('commC', '傳播館大教室', 'comm', 'sun', () => [playOb('黑板', 1, 0, AT.board(['傳播概論', '分組討論']), 'engpair'), ob('盛飯老師', 0, 1, AT.stand('shengfan', '盛飯'), { act: meetSheng, roam: 1, key: 'sheng', meet: meetSheng }), ob('答威老師', 2, 1, AT.stand('dawei', '答威'), { act: meetDawei, roam: 2, key: 'dawei', meet: meetDawei }), sitOb('左排座位', 0, 3, AT.desk('girlC')), sitOb('中排座位', 1, 3, AT.desk()), sitOb('右排座位', 2, 3, AT.desk('boyC'))], { walkers: 5 });
+room('gym1', '體育館 1F 排球場', null, 'sun', () => [playOb('排球網', 1, 1, AT.net(C.white), 'volley'), stairUp('gym2'), sitOb('場邊長椅', 0, 3, AT.bench), playOb('記分板', 0, 0, AT.board(['紅 12', '藍 10']), 'count')], { walkers: 6, court: '#d68a47' });
+room('gym2', '體育館 2F 羽球場', 'gym1', 'green', () => [playOb('羽球網', 1, 1, AT.net('#ffd95e'), 'badminton'), stairDown('gym1'), stairUp('gym3'), sitOb('場邊長椅', 1, 3, AT.bench)], { walkers: 6, court: '#57977a', landing: true });
+room('gym3', '體育館 3F 桌球場', 'gym2', 'sky', () => [playOb('桌球桌一', 0, 2, AT.pingpong, 'pong'), playOb('桌球桌二', 2, 2, AT.pingpong, 'pong'), stairDown('gym2'), sitOb('休息區', 1, 3, AT.bench)], { walkers: 5, landing: true });
+
+/* 文館 */
+room('wen', '文館', null, 'brick', () => [door('L105 電腦教室', 0, 1, 'L105', '#5f83c4'), door('L110 大教室', 2, 1, 'L110', '#8b6fae'), playOb('詩詞牆（拼字）', 1, 0, AT.board(['文館', '舊書角']), 'booktitle'), sitOb('走廊長椅', 1, 3, AT.bench)], { walkers: 5 });
+function classExam(who, list, key, title, pts) {
+  return () => dialog([[who, key === 'math' ? '來了啊…雖然我也不想考你，但還是要考。' : '同學來得正好，我們來小考一下。'], [who, '一共 3 題' + (key === 'math' ? '國中數學' : '高中英文單字') + '，答對率要 95%（3 題全對）才能拿 ' + pts + ' 積分。']], () =>
+    messageBox(title, '準備好了嗎？', '開始考試', () => exam(three(list), title, 3, (right, pass) => { if (pass) award(key, title + '（' + pts + ' 積分）'); else messageBox('差一點', '答對 ' + right + ' / 3，要全部答對。\n' + who + '：沒關係，再來一次。', '知道了', () => {}); }), ['先不要', () => {}]));
+}
+const mathClass = classExam('盛飯', MATH_QA, 'math', '數學考試', 3), engClass = classExam('答威', ENG_QA, 'eng', '英文單字考試', 5);
+room('L105', 'L105 電腦教室', 'wen', 'mint', () => [ob('盛飯老師', 1, 0, AT.stand('shengfan', '盛飯'), { act: mathClass }), playOb('電腦 A', 0, 2, AT.pc, 'typing'), playOb('電腦 B', 1, 2, AT.pc, 'pipe'), playOb('電腦 C', 2, 2, AT.pc, 'grade'), sitOb('空座位', 1, 3, AT.desk())], { walkers: 3, enter: mathClass });
+room('L110', 'L110 大教室', 'wen', 'wood', () => [ob('答威老師', 1, 0, AT.stand('dawei', '答威'), { act: engClass }), sitOb('左排', 0, 2, AT.desk('girlA')), sitOb('中排', 1, 2, AT.desk()), sitOb('右排', 2, 2, AT.desk('boyB')), sitOb('後排', 1, 3, AT.desk('girlV'))], { walkers: 4, enter: engClass });
+
+/* 商館、教育館、工學大樓 */
+room('biz1', '商館 1F', null, 'sky', () => [door('電腦教室一', 0, 1, 'bizA', '#5f83c4'), door('電腦教室二', 2, 1, 'bizB', '#57977a'), stairUp('biz2'), playOb('模擬收銀', 1, 3, (x, y) => counterPix(x, y, 'boyV'), 'weigh')], { walkers: 4 });
+for (const [k, n, gm] of [['bizA', '一', 'typing'], ['bizB', '二', 'pipe']])
+  room(k, '電腦教室' + n, 'biz1', 'mint', () => [playOb('講台電腦', 1, 0, AT.pc, gm), playOb('左排電腦', 0, 2, AT.pc, gm === 'typing' ? 'grade' : 'lights'), sitOb('中排電腦', 1, 2, AT.pc), playOb('右排電腦', 2, 2, AT.pc, gm), sitOb('後排電腦', 1, 3, AT.pc)], { walkers: 3 });
+room('biz2', '商館 2F 英文教室', 'biz1', 'pink', () => [ob('黑板單字', 1, 0, AT.board(['apple 蘋果', 'lamb 小羊', 'book 書']), { act: () => mini('engpair') }), ob('英文老師', 2, 0, (x, y) => { R(x - 22, y - 8, 44, 8, C.top); person('girlV', x, y - 8); }, { act: () => messageBox('英文老師', '老師站在講台上：Good morning! 今天的單字是 cramp（經痛、抽筋）和 period（生理期）。', '練習配對', () => mini('engpair'), ['下次再說', () => {}]) }), stairDown('biz1'), sitOb('左排學生', 0, 2, AT.desk('boyA')), sitOb('中排座位', 1, 2, AT.desk()), sitOb('右排學生', 2, 2, AT.desk('girlC'))], { walkers: 3, landing: true });
+room('edu', '教育館 導師辦公室', null, 'pink', () => [playOb('老師的考卷', 0, 1, AT.teacher('boyV'), 'grade'), playOb('教具櫃', 1, 0, (x, y) => shelfPix(x, y, 3), 'engpair'), sayOb('輔導老師', 2, 1, AT.teacher('girlV'), '輔導老師：心情悶或身體不舒服，都可以來聊聊。'), sitOb('晤談沙發', 1, 3, (x, y) => sofaPix(x, y, '#8b6fae'))], { walkers: 4 });
+room('eng', '工學大樓 導師辦公室', null, 'night', () => [playOb('管線模型', 1, 0, AT.pipes, 'pipe'), playOb('老師座位', 0, 2, AT.teacher('boyB'), 'stack'), playOb('工程電腦', 2, 2, AT.pc, 'park'), sayOb('藍圖牆', 0, 0, AT.board(['工學大樓', '設計圖']), '牆上貼滿同學們的作品設計圖。')], { walkers: 4 });
+
+/* 警衛室 */
+room('guard', '警衛室', null, 'sun', () => [ob('警衛 轟貽', 1, 1, AT.teacher('hongyi'), { act: talkGuard }), sayOb('監視螢幕', 0, 0, AT.screen, '螢幕上是校園各個角落，大家都在走動上課。'), playOb('訪客登記簿', 2, 2, deskPix, 'park'), sitOb('休息椅', 0, 3, AT.bench)], { walkers: 1, enter: talkGuard });
+function talkGuard() {
+  dialog([['轟貽', '你好，我是警衛轟貽。'], ['小羊', '警衛大哥，校園是不是發生了什麼事？']], () =>
+    messageBox('轟貽', '你有看到可疑的人，需要我處理嗎？', '有，需要警衛！', () => { const back = { k: S.k }; go('police', { back }); }, ['沒有，只是打招呼', () => dialog([['轟貽', '那就好。有事隨時來找我！']], () => {})]));
+}
+SCENES.police = {
+  enter() { S.t = 0; S.n = 0; },
+  update() { S.t += DT; if (S.t > S.n * 1.6 && S.t < 6.5) { S.n++; sfx('siren'); } },
+  paint() {
+    const f = Math.round(vh * 0.58), t = S.t; R(0, 0, vw, vh, '#cfe6f4'); R(0, f - 40, vw, 40, C.grass); for (let x = 20; x < vw; x += 56) treePix(x, f - 12, x); R(0, f, vw, 44, '#66728f'); for (let x = 0; x < vw; x += 26) R(x - (t * 0) % 26, f + 21, 13, 2, '#ffd95e'); R(0, f + 44, vw, vh - f - 44, C.grass2);
+    building('guard', Math.max(30, vw * 0.14), f - 4, '', null);
+    const bx = vw * 0.68, car = t < 2.6 ? lerp(-50, bx - 34, t / 2.6) : t < 5 ? bx - 34 : bx - 34 + (t - 5) * (t - 5) * 55;
+    if (t < 4) { const run = t < 2.6 ? bx + Math.sin(t * 7) * 5 : lerp(bx, car + 8, (t - 2.6) / 1.4); spr('badguy', run, f + 14, 1.6, false, Math.floor(t * 9) % 2 + 1); if (t < 2.4) signText('嘿嘿…', run, f - 22); }
+    R(car - 30, f + 6, 60, 20, C.white); R(car - 30, f + 16, 60, 6, '#5f83c4'); R(car - 16, f - 8, 32, 15, C.white); R(car - 13, f - 5, 11, 10, '#a8d8ff'); R(car + 2, f - 5, 11, 10, '#a8d8ff'); if (t > 4) spr('badguy', car + 7, f + 6, 0.8); spr('hongyi', car - 8, f + 6, 0.8);
+    R(car - 8, f - 13, 8, 5, Math.floor(t * 8) % 2 ? '#d45a66' : C.white); R(car, f - 13, 8, 5, Math.floor(t * 8) % 2 ? C.white : '#5f83c4'); E(car - 18, f + 27, 7, 7, C.ink); E(car + 18, f + 27, 7, 7, C.ink); cap('警 衛', car, f + 12, C.ink, 8);
+    drawLamb(vw * 0.36, f + 56, 1.8, 'u', 0);
+  },
+  ui() {
+    topBar('警衛車出動！', false);
+    if (S.t > 6.8) { pbox(width / 2 - 150 * U, height * 0.2, 300 * U, 46 * U, C.cream); txt('轟貽：壞人帶走了，校園安全！', width / 2, height * 0.2 + 23 * U, 15 * U, C.ink, CENTER, true); btn('policeok', '回警衛室', width / 2 - 80 * U, height - 80 * U, 160 * U, 48 * U, () => { store.coins += 2; persist(); go('bld', { k: 'guard', quiet: true }); toast('謝謝通報！金幣 +2'); }, 'blue', 16 * U); }
+  }
+};
+
+/* 台大醫院：病房區 */
+for (let f = 0; f < WARD.length; f++) {
+  const nm = WARD[f][0];
+  room('hw' + f, nm.split(' ')[0] + ' 病房區', 'hosp:' + f, 'mint', () => [door('病房', 0, 0, 'ward' + f, '#86aee8'), door('哺乳室', 1, 0, 'milk' + f, '#f4a6b4'), door('男廁所', 0, 2, 'wcm' + f, '#5f83c4'), door('女廁所', 2, 2, 'wcf' + f, '#d45a66'), ob('護理站', 2, 0, (x, y) => counterPix(x, y, 'nurse'), { act: () => mini('meds') })], { walkers: 5 });
+  room('ward' + f, nm.split(' ')[0] + ' 病房', 'hw' + f, f % 2 ? 'sky' : 'green', () => [ob('一號病床', 0, 0, bedPix, { act: () => mini('wardpair') }), ob('二號病床', 2, 0, bedPix, { act: () => messageBox('病人阿嬤', '阿嬤：有人來看我真開心！陪我數一下點滴好嗎？', '好呀', () => mini('drip'), ['祝您早日康復', () => {}]) }), playOb('點滴架', 1, 1, ivStand, 'drip'), playOb('血壓計', 0, 2, scalePix, 'bp'), sitOb('陪病椅', 2, 2, (x, y) => sofaPix(x, y, '#57977a')), sayOb('床邊花束', 1, 3, (x, y) => { R(x - 6, y - 10, 12, 10, '#86aee8'); for (const a of [-6, 0, 6]) E(x + a, y - 15 - Math.abs(a) * 0.3, 4, 4, a ? '#f4a6b4' : '#ffd95e'); }, '探病時輕聲說話，離開前洗手。')], { walkers: 3 });
+  room('milk' + f, '哺乳室', 'hw' + f, 'pink', () => [sitOb('哺乳沙發', 0, 1, (x, y) => sofaPix(x, y, '#d45a66')), playOb('奶瓶消毒櫃', 1, 0, medShelf, 'shell'), playOb('嬰兒床', 2, 1, crib, 'pop'), playOb('洗手台', 1, 2, AT.sink, 'wash'), sayOb('溫馨提醒', 0, 0, AT.board(['哺乳室', '請輕聲']), '哺乳室提供安心隱私的空間，進出請敲門、輕聲。')], { walkers: 1 });
+  for (const [k, n] of [['wcm', '男'], ['wcf', '女']])
+    room(k + f, n + '廁所', 'hw' + f, 'tile', () => [playOb('廁所隔間', 0, 0, AT.toilet, n === '女' ? 'padchange' : 'pipe'), playOb('洗手台', 1, 0, AT.sink, 'wash'), sayOb('緊急鈴', 2, 1, (x, y) => { R(x - 8, y - 26, 16, 16, C.white); E(x, y - 18, 5, 5, '#d45a66'); }, '身體不舒服可以按緊急鈴，護理師會來幫忙。')], { walkers: 2 });
+}
+GAMES.meds = trayGame('藥局配藥', '照著處方記住 3 樣，再從藥櫃拿出來。（遊戲用，實際用藥請問藥師）', ['pill', 'potion', 'cup', 'pad', 'bulb', 'gem', 'star', 'bell'], ['膠囊', '糖漿', '溫開水', '棉墊', '燈檢筆', '冰敷袋', '貼紙', '呼叫鈴'], 3);
+
+/* ---------- 室內場景 ---------- */
+function goRoom(k) { if (k === 'park27') { setPlace('tku'); lamb.x = 240; lamb.y = 734; lamb.target = null; persist(); return go('map'); } go('bld', { k }); }
+function leaveRoom() {
+  const up = RM[S.k].up;
+  if (!up) return go('map');
+  if (up.startsWith('hosp:')) return go('indoor', { room: 'hosp', floor: +up.slice(5) });
+  goRoom(up);
+}
+function roomObjs() {
+  const list = RM[S.k].objs();
+  for (const o of list) if (o.roam) { const a = S.roam[o.id] || (S.roam[o.id] = { x: o.x, y: o.y, tx: o.x, ty: o.y, wait: 2 + o.roam }); o.x = a.x; o.y = a.y; }
+  return list;
+}
+function stepPerson(a, speed, pickTarget) {
+  if (a.wait > 0) { a.wait -= DT; return false; }
+  const dx = a.tx - a.x, dy = a.ty - a.y, L = Math.hypot(dx, dy);
+  if (L < 0.02) { pickTarget(a); return false; }
+  a.x += dx / L * speed * DT; a.y += dy / L * speed * DT; return true;
+}
+function newGuests(k, n, doors) {
+  return Array.from({ length: n }, (_, i) => ({ x: 0.1 + Math.random() * 0.8, y: 0.2 + Math.random() * 0.75, tx: 0.1 + Math.random() * 0.8, ty: 0.2 + Math.random() * 0.75, wait: Math.random() * 3, hide: i > 1 ? Math.random() * 6 : 0, out: false, who: PEOPLE[(i * 3 + k.length) % PEOPLE.length], name: NAMES[(i + k.length) % NAMES.length] }));
+}
+function stepGuests(list, doors) {
+  for (const a of list) {
+    if (a.hide > 0) { a.hide -= DT; if (a.hide <= 0) { const d = pick(doors); a.x = d.x; a.y = d.y; a.tx = 0.1 + Math.random() * 0.8; a.ty = 0.2 + Math.random() * 0.75; a.out = false; } continue; }
+    a.moving = stepPerson(a, 0.16, p => {
+      if (p.out) { p.hide = 3 + Math.random() * 6; return; }
+      p.wait = 1 + Math.random() * 3; p.out = Math.random() < 0.35;
+      const d = p.out ? pick(doors) : { x: 0.1 + Math.random() * 0.8, y: 0.2 + Math.random() * 0.75 }; p.tx = d.x; p.ty = d.y;
+    });
+  }
+}
+const doorsOf = list => { const d = list.filter(o => o.to).map(o => ({ x: o.x, y: Math.min(1, o.y + 0.05) })); return d.length ? d : [{ x: -0.04, y: 0.7 }, { x: 1.04, y: 0.7 }]; };
+function guestFigure(a, x, y, s) { shadowE(x, y, 6 * s); spr(a.who, x, y, s, false, a.moving ? Math.floor(T * 6) % 2 + 1 : 0); }
+SCENES.bld = {
+  enter() {
+    const R_ = RM[S.k]; S.lx = 0.5; S.ly = 0.86; S.goal = null; S.sit = null; S.walk = 0; S.roam = {}; S.met = {};
+    S.guests = newGuests(S.k, R_.walkers); if (R_.enter && !S.quiet) R_.enter();
+  },
+  rect() { const wide = width > height, top = Math.max(Math.round(vh * 0.2), Math.ceil(62 * U / PX) + 52), bot = vh - (wide ? 14 : Math.ceil(182 * U / PX)); const x = wide ? Math.ceil(190 * U / PX) : 14; return { x, y: top, w: vw - x * 2, h: Math.max(80, bot - top) }; },
+  at(o) { const r = this.rect(); return { x: Math.round(r.x + o.x * r.w), y: Math.round(r.y + o.y * r.h) }; },
+  arrive(o) { S.goal = null; if (o.sit) { S.sit = o.id; S.lx = o.x; S.ly = o.y; toast('坐下休息一下～'); } else if (o.to) { sfx('tap'); goRoom(o.to); } else if (o.act) o.act(); },
+  update() {
+    const R_ = RM[S.k]; if (R_.update) R_.update();
+    if (modal) return;
+    const list = roomObjs();
+    stepGuests(S.guests, doorsOf(list));
+    for (const o of list) if (o.roam) {
+      const a = S.roam[o.id];
+      if (S.goal && S.goal.id === o.id) continue;                       // 小羊走過來時老師停下來等
+      stepPerson(a, 0.09, p => { p.wait = 1.5 + Math.random() * 2; p.tx = 0.14 + Math.random() * 0.72; p.ty = 0.3 + Math.random() * 0.4; });
+      if (o.meet && !S.met[o.key] && Math.hypot(a.x - S.lx, a.y - S.ly) < 0.13) { S.met[o.key] = true; S.goal = null; held = { l: false, r: false, u: false, d: false }; o.meet(); return; }
+    }
+    let dx = (held.r ? 1 : 0) - (held.l ? 1 : 0), dy = (held.d ? 1 : 0) - (held.u ? 1 : 0);
+    if (dx || dy) { S.goal = null; S.sit = null; }
+    else if (S.goal) {
+      const goal = list.find(o => o.id === S.goal.id) || S.goal, tx = goal.x - S.lx, ty = Math.min(1, goal.y + 0.08) - S.ly, L = Math.hypot(tx, ty);
+      if (L < 0.04) return this.arrive(goal);
+      dx = tx / L; dy = ty / L; S.sit = null;
+    }
+    S.moving = !!(dx || dy); if (!S.moving) return;
+    const swimming = S.k === 'pool2' && inPool(S.lx, S.ly) && S7.swim;
+    S.walk += DT * 9; S.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'l' : 'r') : (dy < 0 ? 'u' : 'd');
+    const sp = swimming ? 0.4 : 0.65;
+    S.lx = constrain(S.lx + dx * sp * DT, 0.03, 0.97); S.ly = constrain(S.ly + dy * sp * DT, 0.08, 1);
+  },
+  near() { return roomObjs().find(o => Math.hypot(o.x - S.lx, o.y - S.ly) < 0.15); },
+  paint() {
+    const R_ = RM[S.k], r = this.rect(), wallY = r.y - 4, [wall, floor, plank] = R_.look;
+    R(0, 0, vw, vh, floor);
+    if (R_.outdoor) { R(0, 0, vw, vh, C.grass2); R(0, 0, vw, wallY, '#cfe6f4'); for (let x = 10; x < vw; x += 40) bush(x, wallY, 22, 12, C.grass3, C.grass2, C.leaf, x); }
+    else {
+      for (let y = wallY; y < vh; y += 14) { R(0, y, vw, 1, plank); for (let x = (y % 28) ? 10 : 30; x < vw; x += 40) R(x, y, 1, 14, plank); }
+      R(0, 0, vw, wallY, wall); R(0, wallY - 4, vw, 5, C.brown); R(0, wallY + 1, vw, 3, plank);
+      if (!R_.below) for (let x = 22; x < vw; x += 62) { R(x - 13, wallY - 48, 26, 30, C.brown); R(x - 11, wallY - 46, 22, 26, store.night ? '#2c3a5c' : '#a8d8ff'); R(x - 1, wallY - 46, 2, 26, C.brown); if (store.night) R(x + 4, wallY - 42, 2, 2, '#fff3a8'); else E(x - 4, wallY - 38, 4, 2, C.white); }
+      if (R_.court) { const x = r.x + r.w * 0.04, y = r.y + r.h * 0.14, w = r.w * 0.92, h = r.h * 0.72; R(x, y, w, h, C.white); R(x + 2, y + 2, w - 4, h - 4, R_.court); R(x + w / 2 - 1, y, 2, h, C.white); E(x + w / 2, y + h / 2, 14, 10, C.white); E(x + w / 2, y + h / 2, 12, 8, R_.court); }
+    }
+    if (R_.back) R_.back(r);
+    const list = roomObjs().map(o => ({ y: this.at(o).y - (o.id === 'victim' ? 99 : 0), fn: () => { const p = this.at(o); o.art(p.x, p.y); if (S.sit === o.id) spr('lambF', p.x, p.y - 4, 1.4); } }));
+    for (const a of S.guests) if (a.hide <= 0) { const p = this.at(a); list.push({ y: p.y, fn: () => guestFigure(a, p.x, p.y, 1.15) }); }
+    if (!S.sit) {
+      const p = this.at({ x: S.lx, y: S.ly }), wet = S.k === 'pool2' && inPool(S.lx, S.ly) && S7.swim;
+      list.push({ y: p.y + 1, fn: () => { if (wet) { spr('lambF', p.x, p.y + 6 + Math.round(Math.sin(T * 5)), 1.4); R(p.x - 14, p.y - 4, 28, 12, '#7ec8e3'); R(p.x - 12, p.y - 4, 24, 1, C.foam); return; } drawLamb(p.x, p.y, 1.4, S.dir || 'd', S.moving ? Math.floor(S.walk) % 2 + 1 : 0); if (S7.swim && S.k.startsWith('pool') || S7.swim && S.k.startsWith('ch')) { E(p.x, p.y - 7, 12, 4, '#ffd95e'); E(p.x, p.y - 8, 6, 2, C.cream); } } });
+    }
+    list.sort((a, b) => a.y - b.y).forEach(o => o.fn());
+    if (R_.front) R_.front(r);
+    if (store.night && !R_.outdoor) dark(0.14); else if (store.night) dark(0.42);
+  },
+  ui() {
+    const R_ = RM[S.k];
+    topBar(R_.title, false); btn('rback', R_.up ? '‹ 上一層' : '‹ 出去', 10 * U, 10 * U, 76 * U, 36 * U, leaveRoom, 'soft', 13 * U);
+    coinPill(width - 102 * U, 52 * U);
+    for (const a of S.guests) if (a.hide <= 0) { const p = this.at(a); buttons.push({ id: 'guest' + a.name + a.who, x: (p.x - 8) * PX, y: (p.y - 20) * PX, w: 16 * PX, h: 20 * PX, fn: () => { a.wait = 3; toast(a.name + '：' + pick(SAYINGS)); } }); }
+    const list = roomObjs();
+    for (const o of list) {
+      const p = this.at(o), size = 11 * U;
+      textSize(size); textStyle(BOLD); const w = Math.min(textWidth(o.name) + 14 * U, Math.max(70 * U, this.rect().w * PX * 0.33)); textStyle(NORMAL);
+      btn('ob_' + o.id, o.name, constrain(p.x * PX - w / 2, 3, width - w - 3), (p.y - (o.lab || 50)) * PX - 10 * U, w, 22 * U, () => { S.goal = o; S.sit = null; }, o.to ? 'blue' : 'soft', size);
+    }
+    if (S.k.startsWith('js') || S.k === 'L105' || S.k === 'L110' || S.k.startsWith('pool')) { pbox(width - 112 * U, 92 * U, 102 * U, 28 * U, C.cream); txt('積分 ' + points() + ' / 11', width - 61 * U, 106 * U, 12 * U, C.ink, CENTER, true); }
+    dpad(false);
+    const n = !S.sit && this.near();
+    if (n) btn('use', n.sit ? '坐下' : n.to ? '進去' : '互動', width - 130 * U, height - 62 * U, 118 * U, 46 * U, () => this.arrive(n), 'blue', 15 * U);
+    else if (S.sit) btn('stand', '站起來', width - 130 * U, height - 62 * U, 118 * U, 46 * U, () => S.sit = null, 'blue', 15 * U);
+  },
+  key(d) { if (d === 'ok') { const n = this.near(); if (n) this.arrive(n); } }
+};
+
+/* 原本的圖書館、醫院室內：也有人走動，醫院多了病房區，每樣都能玩 */
+const HOSP_PLAY = { med: 'meds', num: 'count', eye: 'vision', cur: 'cyclepair', crib: 'shell', fl: 'cyclepair', toy: 'pop', kid: 'wardpair', bed: 'wardpair', bed2: 'height', iv: 'drip', scale: 'height', run: 'sprint', eye2: 'bp' };
+const roomObjects7 = roomObjects;
+roomObjects = function (room_, floor) {
+  const list = roomObjects7(room_, floor);
+  if (room_ !== 'hosp') return list;
+  for (const o of list) if (HOSP_PLAY[o.id]) o.act = () => mini(HOSP_PLAY[o.id]);
+  for (const o of list) if (o.id === 'doc') o.act = () => messageBox('醫生', '醫生：月經很不規律、痛到影響生活，或出血量突然變很多，記得來看診。', '玩衛教配對', () => mini('cyclepair'), ['知道了', () => {}]);
+  return [...list, { id: 'wardhall', name: '病房區', x: 0.84, y: 0.03, art: AT.door('#57977a'), act: () => goRoom('hw' + floor) }];
+};
+const indoorEnter7 = SCENES.indoor.enter;
+SCENES.indoor.enter = function () { indoorEnter7.call(this); S.guests = newGuests(S.room + S.floor, S.room === 'hosp' ? 4 : 3); };
+const indoorUpdate7 = SCENES.indoor.update;
+SCENES.indoor.update = function () { if (S.guests) stepGuests(S.guests, doorsOf([])); indoorUpdate7.call(this); };
+const indoorPaint7 = SCENES.indoor.paint;
+SCENES.indoor.paint = function () { indoorPaint7.call(this); for (const a of S.guests || []) if (a.hide <= 0 && a.x > 0 && a.x < 1) { const p = this.at(a); guestFigure(a, p.x, p.y, 1.15); } };
+
+/* ---------- 淡江大學校園地圖 ---------- */
+function campusArt(k) {
+  return (x, y) => {
+    shadowE(x, y, 36);
+    const win = (cols, rows, x0, y0, dx, dy, c) => { for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { R(x + x0 + i * dx - 1, y + y0 + j * dy - 1, 8, 10, C.brown); R(x + x0 + i * dx, y + y0 + j * dy, 6, 8, store.night && (i + j) % 3 ? '#ffe38a' : c || '#a8d8ff'); R(x + x0 + i * dx, y + y0 + j * dy, 2, 2, C.white); } };
+    const body = (w, h, c) => { R(x - w / 2 - 2, y - h - 2, w + 4, h + 2, C.brown); R(x - w / 2, y - h, w, h, c); };
+    const dr = c => { R(x - 9, y - 18, 18, 18, C.brown); R(x - 7, y - 16, 14, 16, c || '#86aee8'); R(x - 1, y - 16, 2, 16, C.white); };
+    if (k === 'js1') { body(72, 82, '#d9a66c'); win(4, 3, -30, -74, 17, 18); roofPix(x, y - 82, 72, '#57977a'); E(x, y - 100, 7, 7, C.cream); R(x, y - 104, 1, 5, C.ink); R(x, y - 100, 4, 1, C.ink); dr('#8b5a36'); }
+    else if (k === 'dorm1') { body(64, 56, '#f7c6c9'); win(4, 2, -27, -50, 16, 17); R(x - 36, y - 64, 72, 9, '#d45a66'); for (const [a, c] of [[-22, C.white], [-8, '#ffd95e'], [12, '#86aee8']]) R(x + a, y - 24, 8, 6, c); dr('#d45a66'); }
+    else if (k === 'cafe') { body(72, 46, '#f4e0c6'); for (let i = 0; i < 12; i++) R(x - 40 + i * 6.7, y - 56, 7, 14, i % 2 ? C.cream : '#d68a47'); win(2, 1, -30, -34, 14, 1); win(2, 1, 16, -34, 14, 1); dr('#d68a47'); R(x + 20, y - 72, 6, 16, C.stone); E(x + 23 + Math.sin(T * 2) * 2, y - 78 - (T * 6) % 8, 4, 3, C.white); }
+    else if (k === 'lib1') { body(72, 60, '#cfd8e8'); TRI(x, y - 82, 42, 22, '#8b6fae'); for (let i = -30; i <= 30; i += 15) R(x + i - 3, y - 56, 6, 54, C.white); win(2, 2, -23, -48, 38, 20, '#ffd95e'); dr('#8b5a36'); R(x - 5, y - 72, 10, 7, C.cream); }
+    else if (k === 'act1') { E(x, y - 44, 38, 26, '#86aee8'); body(72, 44, '#eef2f6'); R(x - 40, y - 48, 80, 6, '#5f83c4'); win(5, 1, -32, -36, 14, 1); for (let i = 0; i < 9; i++) TRI(x - 32 + i * 8, y - 72 + Math.abs(4 - i) * 2, 3, 5, ['#d45a66', '#ffd95e', '#57977a'][i % 3]); dr(); }
+    else if (k === 'pool1') { body(72, 44, '#a8d8ff'); for (let i = 0; i < 72; i++) R(x - 36 + i, y - 52 - Math.sin(i / 7) * 5, 1, 10, i % 14 < 7 ? '#5f83c4' : '#86aee8'); for (const a of [-24, 22]) { E(x + a, y - 30, 9, 9, '#d45a66'); E(x + a, y - 30, 4, 4, '#a8d8ff'); R(x + a - 1, y - 39, 3, 5, C.white); R(x + a - 1, y - 26, 3, 5, C.white); } dr('#5f83c4'); }
+    else if (k === 'sci') { body(64, 50, '#dce9e4'); E(x, y - 50, 20, 18, '#8f8aa8'); R(x - 34, y - 52, 68, 6, '#57977a'); LINE(x + 4, y - 62, x + 20, y - 78, C.ink, 3); win(4, 2, -26, -42, 16, 14); dr('#57977a'); }
+    else if (k === 'comm') { body(68, 56, '#e4dcf0'); win(4, 2, -28, -50, 17, 17); R(x - 36, y - 62, 72, 8, '#8b6fae'); R(x + 16, y - 92, 2, 30, C.stone); for (let r = 4; r < 14; r += 4) { R(x + 17 - r, y - 92 - r / 2, 2, r, C.pink); R(x + 17 + r, y - 92 - r / 2, 2, r, C.pink); } dr('#8b6fae'); }
+    else if (k === 'gym1') { for (let i = 0; i < 26; i++) { const w = 40 * Math.sin(Math.acos(Math.min(1, i / 27))); R(x - w, y - 44 - i, w * 2, 1, i % 6 ? '#e8934a' : '#d68a47'); } body(78, 44, '#f4e0c6'); win(5, 1, -34, -34, 15, 1); E(x, y - 57, 6, 6, C.white); LINE(x - 5, y - 59, x + 5, y - 55, '#5f83c4', 1); dr('#d68a47'); }
+    else if (k === 'wen') { body(70, 44, '#c46a55'); for (let j = 6; j < 44; j += 8) R(x - 35, y - 44 + j, 70, 1, '#a35243'); roofPix(x, y - 44, 70, '#66728f'); win(2, 1, -27, -34, 14, 1); win(2, 1, 13, -34, 14, 1); dr('#8b5a36'); }
+    else if (k === 'biz1') { body(58, 66, '#86aee8'); for (let j = 0; j < 3; j++) { R(x - 27, y - 60 + j * 16, 54, 10, store.night ? '#ffe38a' : '#cfe6f4'); for (let i = -20; i < 27; i += 11) R(x + i, y - 60 + j * 16, 1, 10, '#5f83c4'); } R(x - 32, y - 74, 64, 9, '#46567a'); dr('#cfd8e8'); }
+    else if (k === 'edu') { body(68, 46, '#fff0b8'); roofPix(x, y - 46, 68, '#d45a66'); win(2, 1, -27, -34, 14, 1); win(2, 1, 13, -34, 14, 1); E(x, y - 66, 6, 5, '#d45a66'); R(x, y - 73, 1, 4, C.leaf); dr('#57977a'); }
+    else if (k === 'eng') { body(72, 54, '#b9c2d0'); for (let i = 0; i < 3; i++) TRI(x - 24 + i * 24, y - 68, 12, 14, '#66728f'); win(4, 2, -30, -48, 18, 16); R(x + 24, y - 82, 7, 26, C.stone); const a = T; E(x - 22, y - 8, 7, 7, '#d68a47'); for (let i = 0; i < 6; i++) R(x - 23 + Math.cos(a + i) * 9, y - 9 + Math.sin(a + i) * 9, 3, 3, '#d68a47'); dr('#46567a'); }
+    else if (k === 'field') { E(x, y - 24, 44, 25, C.white); E(x, y - 24, 42, 23, '#c9674a'); E(x, y - 24, 30, 14, C.white); E(x, y - 24, 29, 13, C.grass); R(x, y - 37, 1, 26, C.white); R(x - 3, y - 62, 2, 16, C.stone); R(x - 1, y - 62, 11, 7, '#86aee8'); const q = T * 1.6; spr('boyC', x + Math.cos(q) * 36, y - 24 + Math.sin(q) * 18 + 4, 0.7); }
+    else if (k === 'guard') building('guard', x, y, '', null);
+  };
+}
+const CAMPUS = [
+  ['dorm1', '女生宿舍', 80, 236], ['cafe', '學餐室', 80, 361], ['lib1', '圖書館', 80, 486], ['act1', '活動中心', 80, 611], ['pool1', '游泳館', 80, 736], ['sci', '科學館', 80, 861],
+  ['comm', '傳播館', 400, 236], ['gym1', '體育館', 400, 361], ['wen', '文館', 400, 486], ['biz1', '商館', 400, 611], ['edu', '教育館', 400, 736], ['eng', '工學大樓', 400, 861],
+  ['js1', '驚聲大樓', 240, 236], ['field', '操場', 240, 800], ['guard', '警衛室', 186, 912]
+];
+ISLES.tku = { title: '淡江大學', build() {
+  paintGround((x, y) => y < 112 || y > 962 ? grassCol(x, y) : inBox(x, y, 156, 272, 324, 600, 26) > 0 ? [(Math.floor(x / 14) % 2) ? C.grass : C.grass2, false] : (x * 13 + y * 7) % 211 === 0 ? ['#f4a6b4', false] : grassCol(x, y));
+  const rd = (x, y, w, h) => { R(x - 2, y - 2, w + 4, h + 4, '#a87648'); R(x, y, w, h, '#d9b48c'); for (let j = 0; j < h; j += 9) for (let i = (j % 18 ? 7 : 0); i < w; i += 14) R(x + i, y + j, 1, 9, '#c49c70'); };
+  rd(128, 236, 24, 690); rd(328, 236, 24, 690);
+  for (const y of [240, 365, 490, 615, 740, 865]) { rd(34, y, 106, 18); rd(340, y, 106, 18); }
+  rd(140, 240, 200, 20); rd(140, 726, 200, 18); rd(140, 920, 200, 22); rd(228, 800, 24, 140); rd(228, 260, 24, 36); rd(140, 486, 56, 14); rd(284, 486, 56, 14);
+  E(240, 492, 52, 30, '#a87648'); E(240, 490, 49, 27, '#d9b48c'); R(222, 470, 36, 22, '#8f8aa8'); R(218, 490, 44, 7, '#cfd8e8'); R(226, 466, 28, 6, '#cfd8e8');
+  E(240, 446, 9, 10, C.white); R(232, 452, 16, 15, '#f4f6fa'); E(236, 444, 2, 2, C.ink); E(244, 444, 2, 2, C.ink); E(231, 438, 5, 3, '#f4f6fa'); E(249, 438, 5, 3, '#f4f6fa'); signText('小羊銅像', 240, 508);
+  for (const [x, y, c] of [[190, 350, '#d45a66'], [290, 392, '#5f83c4'], [190, 566, '#57977a'], [290, 580, '#d68a47']]) { R(x - 20, y - 12, 40, 24, c); for (let i = -20; i < 20; i += 8) for (let j = -12; j < 12; j += 8) if ((i + j) & 8) R(x + i, y + j, 8, 8, C.cream); itemPix('cup', x + 10, y - 2, 0.7); itemPix('apple', x - 9, y + 2, 0.7); spr(PEOPLE[(x + y) % 8], x + 2, y + 2, 0.9); }
+  for (const [x, y] of [[170, 300], [310, 300], [170, 440], [310, 440], [240, 584]]) treePix(x, y, x + y);
+  campusParking();
+  for (const x of [20, 460]) for (let y = 180; y < 940; y += 125) treePix(x, y, x + y);
+  for (const x of [120, 170, 310, 360]) treePix(x, 170, x);
+  return [
+    ...CAMPUS.map(([id, name, x, y]) => spot('c_' + id, name, x, y, id === 'field' ? 74 : id === 'guard' ? 62 : 92, campusArt(id), () => goRoom(id))),
+    bspot('park27', '紅27停車場', 'busstop', '#d45a66', 240, 716, () => messageBox('紅27停車場', '紅27公車停在這裡，可以搭到淡水站、北淡水、黃昏市場和大門停車場。', '搭紅27', () => busSheet('r27'), ['停車挑戰', () => mini('park')])),
+    spot('gate', '校門（離開）', 300, 930, 40, (x, y) => { for (const a of [-20, 16]) { R(x + a, y - 28, 6, 28, '#b98560'); R(x + a - 1, y - 31, 8, 4, C.cream); } R(x - 16, y - 28, 32, 6, C.brown); }, () => messageBox('校門', '要離開校園嗎？', '回淡水站', () => enterSub('tamsui', 240, 870), ['去學府路口', () => enterSub('xuefu', 240, 640)]))
+  ];
+} };
+AREAS.tku = { title: '淡江大學', isle: false, hub: 'none', list: [] };
+
+/* 外面通往校園的地方接到新的房間 */
+function patchSpot(place, id, act) { const build = ISLES[place].build; ISLES[place].build = function () { const list = build.call(this); for (const s of list) if (s.id === id) s.act = act; return list; }; }
+patchSpot('xuefu', 'guard', () => goRoom('guard'));
+patchSpot('jingsheng', 'hall', () => goRoom('js1'));
+
+/* ---------- 黃昏市場：更多攤位 ---------- */
+function stallArt(col, goods) {
+  return (x, y) => { building('stall', x, y - 4, col, null); R(x - 27, y - 36, 54, 12, C.cream); goods.forEach((k, i) => itemPix(k, x - 18 + i * 12, y - 30, 0.65)); };
+}
+ISLES.dusk.build = function () {
+  paintGround((x, y) => y < 120 || y > 965 ? seaCol(x, y) : tileCol('#d69a62', '#b87d4c', 24, 14)(x, y));
+  for (const y of [190, 310, 430, 550, 670, 790]) stringLights(50, y, 430);
+  g.globalAlpha = 0.14; R(0, 0, WW, WH, '#ff7a3a'); g.globalAlpha = 1;
+  for (const [x, y] of [[40, 200], [440, 200], [40, 900], [440, 900], [180, 160], [300, 160]]) treePix(x, y, x);
+  areaSign(240, 852, '黃昏市場');
+  const st = (id, name, col, goods, x, y, act) => spot(id, name, x, y, 56, stallArt(col, goods), act);
+  return [
+    st('mveg', '蔬菜收購攤', '#57977a', ['carrot', 'cabbage', 'carrot', 'cabbage'], 168, 800, () => sellSheet('黃昏市場收購', '老闆：剛採的最新鮮，我全部都收！')),
+    st('mseed', '種子攤', '#d68a47', ['bag', 'bag', 'bag', 'bag'], 312, 800, () => seedSheet()),
+    st('mtrade', '雜貨交換攤', '#8b6fae', ['log', 'ore', 'gem', 'axe'], 168, 690, () => tradeSheet('黃昏市場交換', [...WOOD_DEALS, ...ORE_DEALS])),
+    st('mfood', '熟食攤', '#d45a66', ['apple', 'cup', 'apple', 'cup'], 312, 690, () => go('shop', { id: 'raohe' })),
+    st('mfish', '撈金魚', '#5f83c4', ['fishIcon', 'fishIcon', 'fishIcon', 'fishIcon'], 168, 580, () => mini('scoop')),
+    st('mfruit', '水果秤重', '#57977a', ['apple', 'apple', 'apple', 'apple'], 312, 580, () => mini('weigh')),
+    st('mwear', '古著帽子攤', '#c9775a', ['hat', 'shoe', 'bag', 'sock'], 168, 470, () => mini('haggle')),
+    st('mdrink', '手搖飲料攤', '#d68a47', ['cup', 'cup', 'cup', 'cup'], 312, 470, () => mini('drinks')),
+    st('mflower', '花束調色攤', '#d45a66', ['star', 'gem', 'star', 'gem'], 168, 360, () => mini('color')),
+    st('mbook', '舊書攤', '#8b6fae', ['book', 'book', 'book', 'book'], 312, 360, () => mini('booktitle')),
+    st('mpin', '彈珠台', '#5f83c4', ['bulb', 'star', 'bulb', 'star'], 168, 250, () => mini('pinball')),
+    st('mring', '套圈圈', '#57977a', ['bell', 'bell', 'bell', 'bell'], 312, 250, () => go('ring', { back: ['map', {}] })),
+    npc('m1', '賣菜阿姨', 'seller', 208, 760, () => messageBox('賣菜阿姨', '阿姨：收攤前都算你便宜！要換東西嗎？', '交換看看', () => tradeSheet('和阿姨交換', POOL_DEALS.slice(0, 4)), ['下次', () => {}])),
+    stopSpot('r27', 240, 912)
+  ];
+};
+
+/* ---------- 每個地區的「本區限定」小遊戲 ---------- */
+const SIG = { mt: 'count', city: 'stars', forest: 'dig', daan: 'lights', main: 'typing', shilin: 'pinball', kidland: 'pop', xingtian: 'luck', banqiao: 'color', cailiao: 'weigh', zoo: 'zoopair', zoo2: 'shell', ntuh: 'vision', songshan: 'pipe', tamsui: 'haggle', airport: 'baggage', penghu: 'kite', lyudao: 'scoop', keelung: 'stack', tainan: 'path', beidan: 'temp', denggong: 'height', dusk: 'drinks', tkupark: 'park', xuefu: 'cross', jingsheng: 'sprint', tku: 'odd' };
+
+const mapUpdate7 = SCENES.map.update;
+SCENES.map.update = function () { mapUpdate7.call(this); if (scene === 'map') stepTown(store.place); };
+const mapUi7 = SCENES.map.ui;
+SCENES.map.ui = function () {
+  mapUi7.call(this);
+  if (modal) return;
+  const p = store.place, c = cam(), low = [];
+  if (WORLDS[p]) townOf(p).list.forEach((n, i) => { if (n.hide > 0) return; const sx = (n.x - c.x) * PX, sy = (n.y - c.y) * PX; if (sx > 0 && sx < width && sy > 60 && sy < height) low.push({ id: 'ppl' + i, x: sx - 9 * PX, y: sy - 22 * PX, w: 18 * PX, h: 24 * PX, fn: () => meetPerson(n) }); });
+  buttons.unshift(...low);
+  if (SIG[p]) btn('sig', '本區遊戲', 146 * U, 100 * U, 74 * U, 30 * U, () => mini(SIG[p]), 'blue', 12 * U);
+  if (p === 'tku') { pbox(width - 122 * U, 138 * U, 112 * U, 28 * U, C.cream); txt('積分 ' + points() + ' / 11', width - 66 * U, 152 * U, 12 * U, C.ink, CENTER, true); if (store.tku.cert) btn('mycert', '畢業獎狀', width - 108 * U, 172 * U, 98 * U, 30 * U, showCert, 'main', 12 * U); if (store.choco) { pbox(10 * U, 138 * U, 92 * U, 28 * U, C.cream); txt('巧克力 ' + store.choco, 56 * U, 152 * U, 12 * U, C.ink, CENTER, true); } }
+};
+
+/* ---------- 更精緻的全地區地圖 ---------- */
+const mapCache = {};
+function mapArt(tab) {
+  const W = 200, H = 260, key = tab + (store.night ? 'n' : '');
+  if (mapCache[key]) return mapCache[key];
+  const main = g, b = makeBuf(W, H); g = b.ctx; const rnd = rng(31 + tab);
+  if (tab === 0) {
+    R(0, 0, W, H, '#8fc7d6'); for (let i = 0; i < 150; i++) { const x = rnd() * W, y = rnd() * H; R(x, y, 5, 1, C.foam); R(x + 1, y - 1, 3, 1, C.foam); }
+    const coastPts = [[0.58, 0.02], [0.72, 0.04], [0.86, 0.1], [0.88, 0.24], [0.83, 0.42], [0.75, 0.6], [0.66, 0.78], [0.56, 0.9], [0.5, 0.98], [0.46, 0.88], [0.34, 0.82], [0.24, 0.68], [0.26, 0.52], [0.34, 0.36], [0.4, 0.2], [0.48, 0.08]];
+    const poly = (grow, c) => { g.fillStyle = c; g.beginPath(); coastPts.forEach(([a, b_], i) => { const x = (0.56 + (a - 0.56) * grow) * W, y = (0.5 + (b_ - 0.5) * grow) * H; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fill(); };
+    poly(1.08, C.foam); poly(1.04, '#ebca92'); poly(1, '#8fbf7a'); poly(0.82, '#a3cc86');
+    for (const [a, b_, s] of [[0.64, 0.24, 12], [0.72, 0.34, 15], [0.64, 0.42, 17], [0.7, 0.52, 14], [0.58, 0.54, 16], [0.62, 0.64, 13], [0.52, 0.72, 11], [0.56, 0.82, 8]]) { TRI(a * W, b_ * H - s, s * 0.75, s, '#57845f'); TRI(a * W, b_ * H - s, s * 0.25, s * 0.33, '#f4f6fa'); }
+    for (let i = 0; i < 60; i++) { const x = (0.34 + rnd() * 0.42) * W, y = (0.12 + rnd() * 0.74) * H; E(x, y, 3, 3, '#4a8b65'); R(x, y + 2, 1, 2, C.brown); }
+    for (const [a, b_, rx, ry] of [[0.14, 0.58, 13, 9], [0.84, 0.76, 11, 10], [0.18, 0.22, 17, 11]]) { E(a * W, b_ * H + 2, rx + 3, ry + 3, C.foam); E(a * W, b_ * H, rx, ry, '#ebca92'); E(a * W, b_ * H - 2, rx - 3, ry - 3, '#8fbf7a'); }
+    LINE(0.6 * W, 0.19 * H, 0.36 * W, 0.72 * H, '#d68a47', 2); for (let i = 0; i < 12; i++) R(lerp(0.6, 0.36, i / 12) * W - 2, lerp(0.19, 0.72, i / 12) * H, 5, 1, C.brown);
+    vehiclePix('ship', 0.14 * W, 0.86 * H, 0.8); vehiclePix('plane', 0.3 * W, 0.46 * H, 0.7); vehiclePix('ship', 0.88 * W, 0.58 * H, 0.6);
+    E(24, 24, 13, 13, C.cream); TRI(24, 13, 4, 11, '#d45a66'); R(23, 24, 3, 11, C.ink); cap('N', 24, 6, C.ink, 9);
+  } else {
+    R(0, 0, W, H, tab === 3 ? '#b9d9b0' : '#e8dcc0');
+    for (let i = 0; i < 90; i++) { const x = rnd() * W, y = rnd() * H, c = rnd(); if (c < 0.55) { R(x, y, 9, 8, '#d3c3a0'); TRI(x + 4, y - 5, 6, 5, '#c9775a'); } else { E(x, y, 5, 4, '#8fbf7a'); R(x, y + 3, 1, 2, C.brown); } }
+    for (let y = 0; y < H; y++) { const x = (tab === 2 ? 12 : 4) + Math.sin(y * 0.05) * 8; R(x, y, tab === 2 ? 26 : 14, 1, C.water); R(x, y, 1, 1, C.foam); }
+    if (tab === 1) { const N = MAPS[1][1]; for (const [a, b_] of LINKS[1]) { const c = a === 0 || b_ === 1 ? '#d45a66' : a === 3 || a === 8 ? '#57977a' : a >= 9 ? '#8b5a36' : '#5f83c4'; LINE(N[a][1] * W, N[a][2] * H, N[b_][1] * W, N[b_][2] * H, C.white, 6); LINE(N[a][1] * W, N[a][2] * H, N[b_][1] * W, N[b_][2] * H, c, 3); } }
+    if (tab === 2) { const N = MAPS[2][1]; for (const [a, b_] of LINKS[2]) { LINE(N[a][1] * W, N[a][2] * H, N[b_][1] * W, N[b_][2] * H, '#66728f', 7); LINE(N[a][1] * W, N[a][2] * H, N[b_][1] * W, N[b_][2] * H, '#ffd95e', 1); } vehiclePix('bus', 100, 130, 0.9); }
+    if (tab === 3) { R(58, 0, 9, H, '#d9b48c'); R(133, 0, 9, H, '#d9b48c'); E(100, 112, 25, 36, '#8fbf7a'); E(100, 112, 7, 7, C.white); }
+  }
+  g = main; return mapCache[key] = b.cv;
+}
+MAPS.push(['淡大校園', [['女生宿舍', 0.17, 0.08, 'dorm1'], ['學餐室', 0.17, 0.23, 'cafe'], ['圖書館', 0.17, 0.38, 'lib1'], ['活動中心', 0.17, 0.53, 'act1'], ['游泳館', 0.17, 0.68, 'pool1'], ['科學館', 0.17, 0.83, 'sci'], ['傳播館', 0.83, 0.08, 'comm'], ['體育館', 0.83, 0.23, 'gym1'], ['文館', 0.83, 0.38, 'wen'], ['商館', 0.83, 0.53, 'biz1'], ['教育館', 0.83, 0.68, 'edu'], ['工學大樓', 0.83, 0.83, 'eng'], ['驚聲大樓', 0.5, 0.1, 'js1'], ['操場', 0.5, 0.78, 'field'], ['警衛室', 0.5, 0.93, 'guard'], ['紅27停車場', 0.5, 0.63, 'park27']]]);
+LINKS.push([]);
+worldMapSheet = function () {
+  sheet('全部地區地圖', function (x, y, w, h) {
+    const bw = w / 4, H = h - 34 * U, top = y + 26 * U;
+    ['台灣', '捷運', '淡水公車', '淡大校園'].forEach((t, i) => btn('mt' + i, t, x + i * bw + 2, y - 10 * U, bw - 4, 30 * U, () => mapTab = i, i === mapTab ? 'blue' : 'soft', 12 * U));
+    pbox(x - 2 * U, top - 2 * U, w + 4 * U, H + 4 * U, C.brown); blit(mapArt(mapTab), x, top, w, H);
+    const P = n => [x + 6 * U + n[1] * (w - 12 * U), top + 10 * U + n[2] * (H - 26 * U)], nodes = MAPS[mapTab][1], nw = Math.min(w * 0.3, 122 * U);
+    for (const n of nodes) {
+      const [px, py] = P(n), here = store.place === n[3];
+      noStroke(); fill(C.brown); circle(px, py - 15 * U, 10 * U); fill(here ? '#ffd95e' : '#d45a66'); circle(px, py - 15 * U, 6 * U);
+      const act = mapTab === 3 ? () => { if (store.place !== 'tku' && !RM[scene === 'bld' ? S.k : '']) return toast('先到淡江大學，再從這裡快速前往'); goRoom(n[3]); } : () => toast(here ? '你現在在這裡' : n[4] || (mapTab === 2 ? '淡水站搭公車' : n[3] === 'city' ? '解憂山頂買船票' : '搭捷運或從附近入口走過去'));
+      btn('wm_' + n[3], (here ? '★' : '') + n[0], constrain(px - nw / 2, x + 2, x + w - nw - 2), py - 11 * U, nw, 23 * U, act, here ? 'blue' : 'soft', 11 * U);
+    }
+  }, 660 * U);
+};
+
+HELP.push(
+  ['淡江大學', '搭公車或走進大門就能到校園，15 個地方都能進去。游泳館救援 3 分、L105 數學 3 分、L110 英文 5 分，滿 11 積分拿畢業獎狀。驚聲大樓有國防考卷，答對 24 題可和達軍老師合照。'],
+  ['人潮與小遊戲', '路上的人點一下可以聊天、交易。地圖上方「本區遊戲」是各地限定小遊戲，房間裡的東西也能點開玩。台大醫院每層的「病房區」可以進病房、哺乳室、廁所。']
+);
+/* =========================================================
+   第八版（一）：十個可愛角色
+   ========================================================= */
+Object.assign(PAL, {
+  '1': '#f7a8b8', '2': '#e07f94', '3': '#ffd3da',            // 小豬
+  '4': '#fff6f0', '5': '#e6d6e0', '6': '#ffb3c4',            // 小兔子
+  '7': '#46567a', '8': '#33405e', '9': '#ffb347',            // 小企鵝
+  'a': '#f2bf7e', 'A': '#d99a55', 'c': '#fff3dc',            // 小倉鼠
+  'd': '#ffb765', 'D': '#e08a3c', 'e': '#fff1da',            // 小貓咪
+  'i': '#c98f5e', 'I': '#8a5a3c', 'j': '#fff0dc',            // 小狗
+  'm': '#a06a4a', 'M': '#7a4c36', 'q': '#ffdcb8',            // 小猴子
+  'x': '#a5d68a', 'X': '#78b06c', 'z': '#c98b4e', 'Z': '#96602f', 'Q': '#e8b877',   // 小烏龜
+  'S': '#a9a3b5', 'T': '#7d768c', 'U': '#544c62', 'L': '#efeaf2'                   // 小浣熊
+});
+/* 每個角色 16×17，和原本的小羊同樣大小、同樣的走路方式 */
+Object.assign(SPR, {
+  pigF: ['..22........22..', '.2112......2112.', '.21311111111312.', '..111111111111..', '.11111111111111.', '.11111111111111.', '.11kW111111kW11.', '.11kk111111kk11.', '.13311222211331.', '.1331.2kk2.1331.', '..111122221111..', '...1111111111...', '..111133331111..', '.11113333331111.', '..211333333112..', '....22....22....', '....kk....kk....'],
+  pigB: ['..22........22..', '.2112......2112.', '.21111111111112.', '..111111111111..', '.11111111111111.', '.11111111111111.', '.11111111111111.', '.11111111111111.', '.11111111111111.', '.11111111111111.', '..111111111111..', '...1111111111...', '..111112211111..', '.11111211211111.', '..211111221112..', '....22....22....', '....kk....kk....'],
+  bunnyF: ['...44......44...', '..4664....4664..', '..4664....4664..', '..4664....4664..', '..444444444444..', '.44444444444444.', '.44kW444444kW44.', '.44kk444444kk44.', '.46644466444664.', '..444445544444..', '...4444444444...', '....rrrrrrrr....', '...444rrrr444...', '..444444444444..', '...5444444445...', '....55....55....', '....66....66....'],
+  bunnyB: ['...44......44...', '..4444....4444..', '..4444....4444..', '..4444....4444..', '..444444444444..', '.44444444444444.', '.44444444444444.', '.44444444444444.', '.44444444444444.', '..444444444444..', '...4444444444...', '....rrrrrrrr....', '...4444444444...', '..444WWWWWW444..', '...54WWWWWW45...', '....5WWWWW5.....', '....66....66....'],
+  penguinF: ['.......77.......', '.....777777.....', '...7777777777...', '..777777777777..', '..77WW7777WW77..', '.77WWWW77WWWW77.', '.77WkWW77WWkW77.', '.77WkkW99WkkW77.', '.7633WW99WW3367.', '..77WWWWWWWW77..', '..rrrrrrrrrrrr..', '..77rrRWWWWW77..', '.777rrWWWWWW777.', '.87.rRWWWWWW.78.', '..8.7WWWWWW7.8..', '....77WWWW77....', '...9999..9999...'],
+  penguinB: ['.......77.......', '.....777777.....', '...7777777777...', '..777777777777..', '..777777777777..', '.77777777777777.', '.77777777777777.', '.77777777777777.', '.77777777777777.', '..777777777777..', '..rrrrrrrrrrrr..', '..777777777777..', '.77777777777777.', '.87.77777777.78.', '..8.77777777.8..', '....77788777....', '...9999..9999...'],
+  hamsterF: ['..AA........AA..', '.A66A......A66A.', '.A6aaaaaaaaaa6A.', '..aaaaccccaaaa..', '.aaaaaccccaaaaa.', '.aaaaaccccaaaaa.', '.aakWcccccckWaa.', '.aakkcccccckkaa.', '.c66cccppccc66c.', 'ccccccckkccccccc', '.cccccccccccccc.', '..aaccccccccaa..', '..aacccQQcccaa..', '.aaqccQQQQccqaa.', '..aacccQQcccaa..', '....AA....AA....', '....pp....pp....'],
+  hamsterB: ['..AA........AA..', '.AaaA......AaaA.', '.AaaaaaAAaaaaaA.', '..aaaaaAAaaaaa..', '.aaaaaaAAaaaaaa.', '.aaaaaaAAaaaaaa.', '.aaaaaaAAaaaaaa.', '.aaaaaaAAaaaaaa.', 'caaaaaaAAaaaaaac', 'caaaaaaAAaaaaaac', '.aaaaaaAAaaaaaa.', '..aaaaaAAaaaaa..', '..aaaaaAAaaaaa..', '.aaaaaaaaaaaaaa.', '..aaaaacccaaaa..', '....AA....AA....', '....pp....pp....'],
+  catF: ['..D..........D..', '.DdD........DdD.', '.D6dD......Dd6D.', '.DddddDddDddddD.', '..ddddDddDdddd..', '.dddddddddddddd.', '.ddkWddddddkWdd.', '.ddkkddddddkkdd.', 'kd66deeppeed66dk', '.dddeeekkeeeddd.', 'k.ddeeeeeeeedd.k', '...rrrryyrrrr...', '..dddeeyyeeddd..', '.dDddeeeeeeddDd.', '..dddeeeeeeddd..', '....DD....DD....', '....ee....ee....'],
+  catB: ['..D..........D..', '.DdD........DdD.', '.DddD......DddD.', '.DddddDddDddddD.', '..ddddDddDdddd..', '.dddddDddDddddd.', '.dddddddddddddd.', '.dDDddddddddDDd.', '.dddddddddddddd.', '.dDDddddddddDDd.', '..dddddddddddd..', '...rrrrrrrrrr.D.', '..ddddDDDDdddDd.', '.dddddddddddddD.', '..ddddDDDDdddd..', '....DD....DD....', '....ee....ee....'],
+  dogF: ['....iiiiiiii....', '..iiiiijjiiiii..', '.IIiiiijjiiiiII.', 'IIIiiiijjiiiiIII', 'IIIiiiijjiiiiIII', 'IIIiiiijjiiiiIII', 'IIikWiijjiikWiII', 'IIikkijjjjikkiII', '.I66jjjkkjjj66I.', '...ijjjkkjjji...', '....jjjrrjjj....', '...BBBBBBBBBB...', '..iiijjyyjjiii..', '.iiiijjjjjjiiii.', '..iiijjjjjjiii..', '....ii....ii....', '....jj....jj....'],
+  dogB: ['....iiiiiiii....', '..iiiiiiiiiiii..', '.IIiiiiiiiiiiII.', 'IIIiiiiiiiiiiIII', 'IIIiiiiiiiiiiIII', 'IIIiiiiiiiiiiIII', 'IIiiiiiiiiiiiiII', 'IIiiiiiiiiiiiiII', '.IiiiiiiiiiiiiI.', '...iiiiiiiiii...', '....iiiiiiii....', '...BBBBBBBBBB...', '..iiiiiIIiiiii..', '.iiiiiIjjIiiiii.', '..iiiiiIIiiiii..', '....ii....ii....', '....jj....jj....'],
+  monkeyF: ['.....mmmmmm.....', '....mmmMMmmm....', '...mmmmmmmmmm...', '.mmmqqqmmqqqmmm.', 'mqqmqqqqqqqqmqqm', 'mq6qqqqqqqqqq6qm', 'mqqqkWqqqqkWqqqm', '.mmqkkqqqqkkqmm.', '..m66qqMMqq66m..', '..mqqqqqqqqqqm..', '...mqqkrrkqqm...', '....mmmmmmmm....', '..mmggggggggmm..', '.mmMggggggggMmm.', '..q.GGGGGGGG.q..', '....mm....mm....', '....qq....qq....'],
+  monkeyB: ['.....mmmmmm.....', '....mmmMMmmm....', '...mmmmmmmmmm...', '.mmmmmmmmmmmmmm.', 'mqqmmmmmmmmmmqqm', 'mqqmmmmmmmmmmqqm', 'mqqmmmmmmmmmmqqm', '.mmmmmmmmmmmmmm.', '..mmmmmmmmmmmm..', '..mmmmmmmmmmmm..', '...mmmmmmmmmm...', '....mmmmmmmm.mm.', '..mmggggggggmm.m', '.mmMggggggggMm.m', '..q.GGGMMGGG.mm.', '....mm.MMmmm....', '....qq....qq....'],
+  turtleF: ['.....xxxxxx.....', '...xxxxxxxxxx...', '..xxxWxxxxxxxx..', '..xxxxxxxxxxxx..', '.xxxxxxxxxxxxxx.', '.xxkWxxxxxxkWxx.', '.xxkkxxxxxxkkxx.', '.x66xxxXXxxx66x.', '..xxxkxxxxkxxx..', '...xxxxkkxxxx...', '..ZZZxxxxxxZZZ..', '.ZzzQccccccQzzZ.', 'xZzQccccccccQzZx', 'xxZQcQQQQQQcQZxx', '.xZzQccccccQzZx.', '...ZxxZZZZxxZ...', '....XX....XX....'],
+  turtleB: ['.....xxxxxx.....', '...xxxxxxxxxx...', '..xxxxxxxxxxxx..', '..xxxxxxxxxxxx..', '.xxxxxxxxxxxxxx.', '.xxxxxxxxxxxxxx.', '...ZZZZZZZZZZ...', '..ZzzzzQQzzzzZ..', '.ZzzzzQzzQzzzzZ.', '.ZQQQQzzzzQQQQZ.', '.ZzzzQzzzzQzzzZ.', '.ZzzzQzzzzQzzzZ.', 'xZQQQQzzzzQQQQZx', 'xxZzzzQzzQzzzZxx', '.x.ZzzzQQzzzZ.x.', '...xxZZZZZZxx...', '....XX....XX....'],
+  raccoonF: ['..TT........TT..', '.TLLT......TLLT.', '.TLSSSSSSSSSSLT.', '..SSSSSTTSSSSS..', '.SSSSLLTTLLSSSS.', '.SSLLLLTTLLLLSS.', '.SUUkWUSSUkWUUS.', 'SUUUkkUSSUkkUUUS', '.LUU66LLLL66UUL.', '..LLLLLkkLLLLL..', '...LLLLkkLLLL...', '....bbbbbbbb....', '..SSSbbyybbSSS..', '.SSTSLLLLLLSTSS.', '..U.SLLLLLLS.U..', '....TT....TT....', '....UU....UU....'],
+  raccoonB: ['..TT........TT..', '.TSST......TSST.', '.TSSSSSSSSSSSST.', '..SSSSSTTSSSSS..', '.SSSSSSTTSSSSSS.', '.SSSSSSTTSSSSSS.', '.SSSSSSTTSSSSSS.', '.LSSSSSSSSSSSSL.', '.LLSSSSSSSSSSLL.', '..LSSSSSSSSSSL..', '...SSSSSSSSSS.UU', '....bbbbbbbb.LLL', '..SSSSSSSSSS.UUU', '.SSTSSSSSSSTLLL.', '..U.SSSSSSSUUU..', '....TT....TT....', '....UU....UU....']
+});
+/* 角色名單：[名稱, 圖, 小介紹] */
+const HEROES = [
+  ['小羊', 'lamb', '軟綿綿的卷毛，最愛曬太陽。'], ['小豬', 'pig', '粉嫩圓滾滾，走到哪吃到哪。'], ['小兔子', 'bunny', '繫著紅領巾，耳朵超靈敏。'], ['小企鵝', 'penguin', '圍著紅圍巾，最會搖搖擺擺。'], ['小倉鼠', 'hamster', '抱著餅乾，臉頰鼓鼓的。'],
+  ['小貓咪', 'cat', '脖子上有鈴鐺，喜歡釣魚。'], ['小狗', 'dog', '垂垂大耳朵，熱心又忠實。'], ['小猴子', 'monkey', '穿綠背心，爬山跑第一。'], ['小烏龜', 'turtle', '背著龜殼，慢慢走也會到。'], ['小浣熊', 'raccoon', '戴著小眼罩，好奇心滿滿。']
+];
+/* =========================================================
+   第八版（二）：玩家帳號、選角色、綠島高塔、交易所、我的牧地、紅27停車場
+   ========================================================= */
+Object.assign(store, { player: '', hero: 0, sights: [] });
+
+/* ---------- 角色替換：所有畫小羊的地方都改畫目前的角色 ---------- */
+let curHero = null, rawText = false;                          // curHero 暫時指定要畫誰（連線的朋友）
+const heroIdx = () => curHero !== null ? curHero : (HEROES[store.hero] ? store.hero : 0);
+const heroName = i => HEROES[i === undefined ? (store.hero || 0) : i][0];
+const sprite8 = sprite;
+sprite = function (name, frame, flip) { return sprite8(name === 'lambF' || name === 'lambB' ? HEROES[heroIdx()][1] + name[4] : name, frame, flip); };
+function asHero(i, fn) { const keep = curHero; curHero = i; try { fn(); } finally { curHero = keep; } }
+const countArt = GAMES.count.art; GAMES.count.art = function (s) { asHero(0, () => countArt.call(this, s)); };   // 數小羊還是數小羊
+
+/* 故事和對話裡的「小羊」換成選的角色 */
+function playerNames() { const a = store.player ? [store.player] : []; if (typeof NET !== 'undefined') for (const id in NET.peers) a.push(NET.peers[id].n); return a; }
+function hz(s) {
+  if (rawText || !store.hero || typeof s !== 'string' || !s.includes('小羊') || (modal && modal.game === 'count')) return s;
+  const keep = playerNames().filter(n => n.includes('小羊')).concat(['小羊銅像', '數小羊', '一隻小羊']), hold = [];
+  for (const k of keep) s = s.split(k).join('\u0001' + (hold.push(k) - 1) + '\u0002');
+  return s.split('小羊').join(heroName()).replace(/\u0001(\d+)\u0002/g, (_, i) => hold[+i]);
+}
+const txt8 = txt; txt = function (s, ...a) { txt8(hz(s), ...a); };
+const wrap8 = wrapLines; wrapLines = function (s, ...a) { return wrap8(hz(String(s)), ...a); };
+const btn8 = btn; btn = function (id, label, ...a) { btn8(id, hz(String(label)), ...a); };
+const snapshot8 = snapshot; snapshot = function (caption, fn) { snapshot8(hz(caption), fn); };
+const toast8 = toast; toast = function (m) { toast8(hz(String(m))); };
+const sheet8 = sheet; sheet = function (title, ...a) { sheet8(hz(title), ...a); };
+function heroTag() { return hz((store.player ? store.player + '・' : '') + store.title); }
+
+/* ---------- 玩家帳號：每個名字一份進度，存在這台裝置 ---------- */
+const OLD_KEY = 'period_room_v2', USERS_KEY = 'period_room_users', saveOf = n => OLD_KEY + '@' + n;
+let BASE_SAVE = null, USERS = {}, memSave = {};
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return memSave[k] || null; } };
+const lsSet = (k, v) => { memSave[k] = v; try { localStorage.setItem(k, v); } catch (e) {} };
+function saveUsers() { lsSet(USERS_KEY, JSON.stringify(USERS)); }
+loadSave = function () {
+  BASE_SAVE = JSON.stringify(store);
+  try { USERS = JSON.parse(lsGet(USERS_KEY)) || {}; } catch (e) { USERS = {}; }
+};
+const cleanName = s => String(s || '').normalize('NFKC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+const findUser = n => Object.keys(USERS).find(u => u.toLowerCase() === n.toLowerCase());   // 大小寫視為同名
+const lastUser = () => Object.keys(USERS).sort((a, b) => USERS[b].at - USERS[a].at)[0] || '';
+function useSave(data) {
+  const base = JSON.parse(BASE_SAVE), s = Object.assign({}, base, data);
+  for (const k of ['seeds', 'ranch']) s[k] = Object.assign({}, base[k], data && data[k]);
+  store = s; lastRes = null; boost = 0; photoCache = {}; for (const k in beastAt) delete beastAt[k];
+  lamb.sit = false; lamb.target = null;
+  setPlace(WORLDS[store.place] || AREAS[store.place] ? store.place : 'mt'); lamb.x = 240; lamb.y = store.place === 'mt' ? 900 : 870; lamb.dir = 'u';
+}
+function login(name) {
+  let d = null; try { d = JSON.parse(lsGet(saveOf(name))); } catch (e) {}
+  useSave(d); store.player = name; SAVE_KEY = saveOf(name);
+  USERS[name] = { at: Date.now(), hero: store.hero }; saveUsers(); persist(); audioStart();
+}
+function createUser(name, hero, gender) {
+  let d = null; const old = lsGet(OLD_KEY);                   // 舊版的單一存檔送給第一個建立的玩家
+  if (old && !Object.keys(USERS).length) try { d = JSON.parse(old); } catch (e) {}
+  useSave(d); Object.assign(store, { player: name, hero, gender }); SAVE_KEY = saveOf(name);
+  USERS[name] = { at: Date.now(), hero }; saveUsers(); persist(); audioStart();
+  if (d) toast('已把之前的進度放進「' + name + '」');
+}
+function logout() { if (NET.on) netLeave(); persist(); useSave(null); SAVE_KEY = ''; }
+const persist8 = persist;
+persist = function () { if (store.player) persist8(); };
+
+/* ---------- 文字輸入欄（疊在像素框上的真輸入框，手機才會跳出鍵盤） ---------- */
+let field = null, fieldOn = false, fieldEnter = null;
+function drawField(x, y, w, h, hint, max, onEnter) {
+  if (!field) {
+    field = document.createElement('input'); field.type = 'text'; field.autocomplete = 'off'; field.spellcheck = false; field.setAttribute('autocapitalize', 'off');
+    Object.assign(field.style, { position: 'fixed', border: 'none', outline: 'none', background: 'transparent', textAlign: 'center', color: C.ink, fontWeight: 'bold', padding: '0', margin: '0', zIndex: 5, boxSizing: 'border-box' });
+    field.style.fontFamily = FONT; document.body.appendChild(field);
+    field.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing && fieldEnter) { e.preventDefault(); fieldEnter(); } });
+  }
+  pbox(x, y, w, h, '#fffaf0');
+  const r = document.querySelector('canvas.p5Canvas').getBoundingClientRect();
+  Object.assign(field.style, { display: 'block', left: r.left + x + 'px', top: r.top + y + 'px', width: w + 'px', height: h + 'px', fontSize: Math.max(16, 19 * U) + 'px' });
+  field.setAttribute('aria-label', hint);
+  field.placeholder = hint; field.maxLength = max; fieldEnter = onEnter; fieldOn = true;
+}
+const typing = () => field && document.activeElement === field && field.style.display !== 'none';
+const setField = v => { if (field) field.value = v; else setTimeout(() => { if (field) field.value = v; }, 60); };
+const draw8 = draw;
+draw = function () { fieldOn = false; draw8(); if (!fieldOn && field && field.style.display !== 'none') { field.blur(); field.style.display = 'none'; } };
+const keyPressed8 = keyPressed; keyPressed = function () { if (typing()) return; return keyPressed8(); };
+const resized8 = windowResized; windowResized = function () { if (typing() && windowWidth === width) return; resized8(); };   // 手機鍵盤彈出時不要重排畫面
+
+/* ---------- 開始流程：名稱 → 角色 → 單人／多人 ---------- */
+let wantMode = null;
+function dimBox(title, h, body, wide) {
+  modal = { closable: true, form: title, draw() {
+    fill(20, 32, 36, 150); rect(0, 0, width, height);
+    const w = Math.min(width - 24, (wide || 420) * U), hh = Math.min(height - 16, h * U), x = width / 2 - w / 2, y = Math.max(8, Math.min(height / 2 - hh / 2, height * 0.16));
+    panel(x, y, w, hh); txt(title, width / 2, y + 34 * U, 21 * U, C.brown, CENTER, true); body.call(this, x + 22 * U, y + 62 * U, w - 44 * U, hh - 76 * U);
+  } };
+}
+function nameBox() {
+  setField(lastUser());
+  const ok = () => {
+    const n = cleanName(field && field.value);
+    if (!n) return toast('請先輸入玩家名稱');
+    if ([...n].length > 8) return toast('名稱最多 8 個字');
+    const u = findUser(n); if (field) field.blur();
+    if (!u) return go('heroes', { name: n });
+    messageBox('這個名稱已經有人用了', '「' + u + '」是你的帳號嗎？\n是的話就接著玩，不是的話請換一個名稱。', '是我，繼續玩', () => { login(u); toast('歡迎回來，' + u + '！'); afterLogin(); }, ['換一個名稱', () => { nameBox(); setField(''); }]);
+  };
+  dimBox('玩家名稱', 372, function (x, y, w) {
+    para('輸入新名稱會建立新帳號，\n輸入用過的名稱可以繼續玩。', x, y - 6 * U, w, 13.5 * U, C.brown, CENTER, false, 20 * U);
+    drawField(x + 8 * U, y + 46 * U, w - 16 * U, 48 * U, '最多 8 個字', 12, ok);
+    const list = Object.keys(USERS).sort((a, b) => USERS[b].at - USERS[a].at).slice(0, 4), bw = w / 2;
+    txt(list.length ? '這台裝置的玩家' : '還沒有玩家，來當第一個吧！', x + w / 2, y + 112 * U, 12 * U, C.brown);
+    rawText = true; list.forEach((u, i) => btn('usr' + i, u, x + (i % 2) * bw + 4 * U, y + 126 * U + Math.floor(i / 2) * 40 * U, bw - 8 * U, 32 * U, () => { field.value = u; }, 'soft', 14 * U)); rawText = false;
+    btn('nameok', '確定', x + w / 2 + 4 * U, y + 220 * U, w / 2 - 8 * U, 46 * U, ok, 'blue'); btn('nameno', '返回', x + 4 * U, y + 220 * U, w / 2 - 8 * U, 46 * U, () => modal = null, 'soft');
+  });
+}
+function begin(mode) { wantMode = mode; if (!store.player) return nameBox(); afterLogin(); }
+function afterLogin() {
+  if (scene !== 'title') go('title');
+  if (NET.on && wantMode !== 'single') return SCENES.title.start();
+  if (wantMode === 'single') { if (NET.on) netLeave(); return SCENES.title.start(); }
+  if (wantMode === 'multi') return roomMenu();
+  dimBox('怎麼玩呢？', 270, function (x, y, w) {
+    btn('pick1', '單人遊玩', x + 10 * U, y + 4 * U, w - 20 * U, 50 * U, () => { modal = null; begin('single'); }, 'blue');
+    btn('pick2', '多人遊玩（和朋友連線）', x + 10 * U, y + 66 * U, w - 20 * U, 50 * U, () => begin('multi'), 'main');
+    btn('pickno', '返回', x + w / 2 - 70 * U, y + 132 * U, 140 * U, 38 * U, () => modal = null, 'soft', 15 * U);
+  });
+}
+/* 選角色 */
+SCENES.heroes = {
+  enter() { if (S.pick === undefined) S.pick = S.change ? store.hero : 0; if (S.gender === undefined) S.gender = store.gender || 'f'; S.hop = T; },
+  grid() { const wide = width > height, cols = wide ? 5 : 3, rows = Math.ceil(10 / cols), top = 58 * U, bot = height - (wide ? 150 : 236) * U, m = 10 * U, w = (width - m * 2) / cols, h = (bot - top) / rows; return { cols, rows, top, m, w, h, bot }; },
+  spotOf(i) { const q = this.grid(), row = Math.floor(i / q.cols), left = 10 - row * q.cols, n = Math.min(q.cols, left); return { x: q.m + (i % q.cols) * q.w + (q.cols - n) * q.w / 2, y: q.top + row * q.h, w: q.w, h: q.h }; },
+  paint() {
+    R(0, 0, vw, vh, '#a9d2dc'); for (let i = 0; i < 7; i++) { const x = ((i * 71 + T * 5) % (vw + 60)) - 30, y = 14 + (i * 47) % Math.max(20, vh * 0.5); E(x, y, 13, 5, C.white); E(x + 6, y - 3, 8, 5, C.white); }
+    const hy = Math.round(vh * 0.62); R(0, hy, vw, vh - hy, C.grass); for (let x = 0; x < vw + 20; x += 24) bush(x, hy + 2, 17, 11, C.grass3, C.grass2, C.grass, x + 41); for (let i = 0; i < 70; i++) R((i * 47) % vw, hy + 12 + (i * 31) % Math.max(4, vh - hy - 12), 3, 1, i % 6 ? C.grass2 : '#ffd95e');
+    const s = Math.max(1, Math.min(3, Math.floor(Math.min((this.grid().h - 34 * U) / PX / 21, this.grid().w / PX / 19) * 2) / 2));
+    for (let i = 0; i < 10; i++) {
+      const c = this.spotOf(i), on = S.pick === i, cx = Math.round((c.x + c.w / 2) / PX), by = Math.round((c.y + c.h - 39 * U) / PX), x0 = c.x / PX + 2, y0 = c.y / PX + 2, w0 = c.w / PX - 4, h0 = c.h / PX - 4;
+      R(x0 + 1, y0, w0 - 2, h0, on ? '#c9862f' : C.brown); R(x0, y0 + 1, w0, h0 - 2, on ? '#c9862f' : C.brown); R(x0 + 2, y0 + 2, w0 - 4, h0 - 4, on ? '#fff0b8' : '#fff4dd');
+      E(cx, by, 11 * s, 3 * s, on ? C.leaf2 : '#cfe0b0'); const up = on ? Math.abs(Math.sin((T - S.hop) * 6)) * 3 * s : 0;
+      asHero(i, () => spr(on && Math.floor(T / 1.6) % 4 === 3 ? 'lambB' : 'lambF', cx, by - up, s, false, on ? Math.floor(T * 5) % 2 + 1 : 0));
+      if (on) { heart2(x0 + 7, y0 + 5); heart2(x0 + w0 - 8, y0 + 5); }
+    }
+  },
+  ui() {
+    rawText = true;
+    titleChip(S.change ? '更換角色' : '選擇你的角色', width / 2, 10 * U, Math.min(width - 190 * U, 260 * U), 38 * U, 17 * U);
+    btn('hback', '‹ 返回', 10 * U, 10 * U, 76 * U, 36 * U, () => { rawText = false; S.change ? go('map') : (go('title'), nameBox(), setField(S.name || '')); }, 'soft', 15 * U);
+    for (let i = 0; i < 10; i++) { const c = this.spotOf(i); txt(HEROES[i][0], c.x + c.w / 2, c.y + c.h - 18 * U, 14.5 * U, C.ink, CENTER, true); buttons.push({ id: 'hero' + i, x: c.x + 3, y: c.y + 3, w: c.w - 6, h: c.h - 6, fn: () => { S.pick = i; S.hop = T; } }); }
+    const wide = width > height, w = Math.min(width - 20, 560 * U), x = width / 2 - w / 2, h = (wide ? 134 : 216) * U, y = height - h - 8 * U;
+    panel(x, y, w, h);
+    txt(HEROES[S.pick][0], width / 2, y + 22 * U, 19 * U, C.orange, CENTER, true); txt(HEROES[S.pick][2], width / 2, y + 46 * U, 13.5 * U, C.ink);
+    const gw = 96 * U, gy = y + (wide ? 74 : 66) * U, gx = wide ? x + 20 * U : width / 2 - gw - 5 * U;
+    btn('gm', '男生', gx, gy, gw, 38 * U, () => S.gender = 'm', S.gender === 'm' ? 'blue' : 'soft', 15 * U); btn('gf', '女生', gx + gw + 10 * U, gy, gw, 38 * U, () => S.gender = 'f', S.gender === 'f' ? 'blue' : 'soft', 15 * U);
+    const ow = wide ? w - gw * 2 - 60 * U : w - 60 * U;
+    btn('herook', S.change ? '就決定是你了' : '用這個角色開始', wide ? x + w - ow - 16 * U : width / 2 - ow / 2, wide ? y + 68 * U : y + 126 * U, ow, 50 * U, () => this.ok(), 'blue', 18 * U);
+    rawText = false;
+  },
+  ok() {
+    const { name, pick: p, gender, change } = S; sfx('win');
+    if (change) { store.hero = p; store.gender = gender; USERS[store.player] = { at: Date.now(), hero: p }; saveUsers(); persist(); if (NET.on) netRoster(); go('map'); return toast('換成' + heroName(p) + '了！'); }
+    createUser(name, p, gender); afterLogin();
+  },
+  key(d) { const c = this.grid().cols; if (d === 'ok') return this.ok(); S.pick = constrain(S.pick + { l: -1, r: 1, u: -c, d: c }[d], 0, 9); S.hop = T; }
+};
+SCENES.title.ui = function () {
+  if (S.opening || S.open) return;
+  const L = gateLayout(), cx = L.cx * PX, fs = Math.min(36 * U, width * 0.095), dh = L.dh * PX, ty = L.top * PX + dh * 0.16;
+  pbox(cx - fs * 3.8, ty - fs * 1.05, fs * 7.6, fs * 2.1, C.cream); txt('生理期解憂室', cx, ty, fs, C.brown, CENTER, true);
+  heart(cx - fs * 3.5, ty - fs, 9 * U, C.pink); star(cx + fs * 3.5, ty - fs, 13 * U, '#ffd86b');
+  const bw = Math.min(200 * U, L.dw * PX * 0.94), by = ty + fs * 1.4, half = bw / 2 - 4 * U;
+  btn('start', store.player ? '繼續遊戲' : '遊戲開始', cx - bw / 2, by, bw, 46 * U, () => begin(null), 'blue', 19 * U);
+  btn('single', '單人', cx - bw / 2, by + 56 * U, half, 42 * U, () => begin('single'), 'main', 17 * U);
+  btn('multi', '多人', cx + 4 * U, by + 56 * U, half, 42 * U, () => begin('multi'), 'main', 17 * U);
+  btn('help', '遊戲說明', cx - bw / 2, by + 108 * U, bw, 38 * U, helpBox, 'soft', 16 * U);
+  if (store.player) {
+    const w = Math.min(width - 130 * U, 220 * U); pbox(10 * U, height - 46 * U, w, 34 * U, C.cream); txt(store.player + '（' + heroName() + '）', 10 * U + w / 2, height - 29 * U, Math.min(14 * U, w / 14), C.ink, CENTER, true);
+    btn('swapuser', '換玩家', width - 98 * U, height - 46 * U, 86 * U, 34 * U, () => { const n = store.player; logout(); wantMode = null; nameBox(); setField(n); }, 'soft', 14 * U);
+    if (store.done) btn('reset', '重新開始', width - 98 * U, height - 86 * U, 86 * U, 32 * U, () => messageBox('重新開始？', '關卡進度會歸零，金幣和收藏會保留。', '確定重來', () => { store.done = 0; store.ans = {}; store.claimed = false; store.l5 = null; store.seenStory = false; setPlace('mt'); persist(); lamb.x = 240; lamb.y = 900; toast('準備好重新出發！'); }, ['先不要', () => {}]), 'soft', 13 * U);
+  }
+  if (!modal) { muteBtn(width - 94 * U, 10 * U, 84 * U); nightBtn(10 * U, 10 * U, 72 * U); }
+};
+
+/* ---------- 綠島交易所 ---------- */
+NEWB.exchange = (x, y) => {
+  R(x - 46, y - 52, 92, 52, C.brown); R(x - 44, y - 50, 88, 50, '#fff0d0'); for (let j = 10; j < 50; j += 10) R(x - 44, y - 50 + j, 88, 1, '#ecd2a4');
+  R(x - 30, y - 82, 60, 30, C.brown); R(x - 28, y - 80, 56, 28, '#fff0d0'); roofPix(x, y - 80, 60, '#57977a'); roofPix(x, y - 48, 92, '#57977a');
+  for (const a of [-20, 10]) { R(x + a - 1, y - 74, 12, 14, C.brown); R(x + a, y - 73, 10, 12, store.night ? '#ffe38a' : '#a8d8ff'); }
+  for (let i = 0; i < 14; i++) R(x - 48 + i * 6.9, y - 44, 7, 10, i % 2 ? C.cream : '#d45a66');
+  R(x - 9, y - 26, 18, 26, C.brown); R(x - 7, y - 24, 14, 24, '#5f83c4'); R(x + 3, y - 13, 2, 2, '#ffd95e');
+  R(x - 42, y - 12, 28, 12, '#9c6a40'); ['carrot', 'cabbage', 'tomato'].forEach((v, i) => vegPix(v, x - 37 + i * 9, y - 15, 0.6));
+  R(x + 14, y - 12, 28, 12, '#8b5a36'); itemPix('ore', x + 22, y - 16, 0.8); itemPix('gem', x + 34, y - 16, 0.8);
+};
+BH.exchange = 104;
+const BEAST_ORE = { chicken: 5, cow: 10, pig: 10 };
+let exchTab = 0;
+function exchangeSheet() {
+  sheet('綠島交易所', function (x, y, w, h) {
+    ['賣蔬菜', '動物換礦石'].forEach((t, i) => btn('ex' + i, t, x + i * w / 2 + 3 * U, y - 8 * U, w / 2 - 6 * U, 36 * U, () => exchTab = i, i === exchTab ? 'blue' : 'soft', 15 * U));
+    txt('金幣 ' + store.coins + '　鑽石 ' + store.diamond + '　礦石 ' + store.ore, x + w / 2, y + 46 * U, 13.5 * U, C.orange, CENTER, true);
+    if (!exchTab) return sellRows(x, y + 66 * U, w, h - 66 * U);
+    ['chicken', 'cow', 'pig'].forEach((k, i) => {
+      const n = store.ranch[k] || 0, yy = y + 64 * U + i * 84 * U; pbox(x + 4 * U, yy, w - 8 * U, 76 * U, '#dce9e4');
+      const b = beastIcon(k); blit(b, x + 16 * U, yy + 10 * U, 60 * U, 56 * U);
+      txt('1 隻' + BEASTS[k][0] + ' → ' + BEAST_ORE[k] + ' 礦石', x + 84 * U, yy + 26 * U, 15.5 * U, C.ink, LEFT, true); txt('我養了 ' + n + ' 隻', x + 84 * U, yy + 51 * U, 13 * U, C.brown, LEFT);
+      btn('swap_' + k, '交換', x + w - 92 * U, yy + 18 * U, 78 * U, 40 * U, () => { if (!store.ranch[k]) return toast('你還沒有' + BEASTS[k][0] + '，先到牧場倉庫買'); store.ranch[k]--; store.ore += BEAST_ORE[k]; persist(); toast('換到 ' + BEAST_ORE[k] + ' 個礦石！'); }, n ? 'main' : 'off', 15 * U);
+    });
+    para('只能交換自己買的動物，農民的動物不能換喔。', x, y + 322 * U, w, 12.5 * U, C.brown, CENTER, false, 18 * U);
+  }, 520 * U);
+}
+const iconCache = {};
+function beastIcon(k) { if (iconCache[k]) return iconCache[k]; const main = g, b = makeBuf(44, 41); g = b.ctx; beastPix(k, k === 'chicken' ? 21 : 20, 36); g = main; return iconCache[k] = b.cv; }
+
+/* ---------- 我的牧地 ---------- */
+const MYLAND = { x: 52, y: 850, w: 172, h: 84 };
+function fenceBox(x, y, w, h, gate) {
+  for (const yy of [y, y + h]) for (let i = 0; i <= w; i += 14) { if (yy > y && gate && Math.abs(x + i - gate) < 14) continue; R(x + i, yy - 10, 3, 13, '#8b5a36'); if (i + 14 <= w) { R(x + i, yy - 8, 14, 2, C.top); R(x + i, yy - 3, 14, 2, C.top); } }
+  for (const xx of [x, x + w]) for (let j = 0; j < h; j += 14) { R(xx, y + j - 8, 3, 13, '#8b5a36'); }
+}
+function myLandGround() {
+  const m = MYLAND; R(m.x, m.y - 4, m.w, m.h + 6, '#93b877'); for (let i = 0; i < 60; i++) R(m.x + 4 + (i * 37) % (m.w - 10), m.y + (i * 23) % (m.h - 4), 3, 1, i % 9 ? '#7ba06c' : '#ffd95e');
+  fenceBox(m.x, m.y, m.w, m.h); R(m.x + m.w - 26, m.y + m.h - 14, 18, 7, '#8b5a36'); R(m.x + m.w - 24, m.y + m.h - 13, 14, 4, '#a8d8ff');
+}
+function myLandSheet() {
+  const n = Object.values(store.ranch).reduce((a, b) => a + b, 0);
+  messageBox('我的牧地', n ? '這裡養著你買的動物：牛 ' + store.ranch.cow + '、豬 ' + store.ranch.pig + '、雞 ' + store.ranch.chicken + '。\n頭上有星星時點一下就能收成。' : '這塊地是你的！先到牧場倉庫買牛、豬或雞，牠們就會住進來。', '去買動物', () => ranchSheet(), ['知道了', () => {}]);
+}
+NEWB.pen = (x, y) => {                                         // 空地上蓋的動物牧地
+  R(x - 32, y - 34, 64, 36, '#93b877'); for (let i = 0; i < 14; i++) R(x - 28 + (i * 17) % 56, y - 30 + (i * 11) % 28, 3, 1, '#7ba06c');
+  const mine = Object.keys(BEASTS).flatMap(k => Array(Math.min(2, store.ranch[k] || 0)).fill(k)).slice(0, 4);
+  fenceBox(x - 33, y - 32, 64, 0); mine.forEach((k, i) => beastPix(k, x - 16 + (i % 2) * 30 + Math.sin(T * 0.6 + i * 2) * 4, y - 16 + Math.floor(i / 2) * 13)); fenceBox(x - 33, y + 1, 64, 0);
+};
+BH.pen = 48;
+
+/* ---------- 淡江大學裡的紅27停車場 ---------- */
+function campusParking() {
+  const x0 = 158, y0 = 622, w = 164, h = 98; R(x0 - 3, y0 - 3, w + 6, h + 6, '#66728f'); R(x0, y0, w, h, '#9b98a6'); for (let i = 0; i < 90; i++) R(x0 + (i * 53) % w, y0 + (i * 29) % h, 2, 1, '#8d8a98');
+  const cols = ['#d45a66', '#5f83c4', null, '#ffd95e', '#57977a'];
+  for (let i = 0; i <= 5; i++) R(x0 + 4 + i * 31, y0 + 4, 2, 36, C.cream);
+  cols.forEach((c, i) => { if (!c) { cap('P', x0 + 20 + i * 31, y0 + 23, C.cream, 16); return; } const x = x0 + 9 + i * 31, y = y0 + 8; R(x - 1, y, 24, 29, C.brown); R(x, y + 1, 22, 27, c); R(x + 3, y + 6, 16, 6, '#a8d8ff'); R(x + 3, y + 21, 16, 4, '#a8d8ff'); R(x + 5, y + 13, 12, 7, C.white); R(x + 5, y + 13, 12, 7, c); R(x + 1, y + 2, 4, 2, '#fff3a8'); R(x + 17, y + 2, 4, 2, '#fff3a8'); });
+  R(x0, y0 + 46, w, 2, '#ffd95e'); for (let i = 6; i < w; i += 20) R(x0 + i, y0 + 90, 10, 2, C.cream);
+}
+/* 紅27公車開進停車場、停一下再開走 */
+function parkingBus(cx, cy) {
+  const t = T % 16, x = t < 4 ? lerp(120, 200, 1 - (1 - t / 4) ** 2) : t < 10 ? 200 : lerp(200, 372, ((t - 10) / 6) ** 2), y = 700, a = t < 2 ? t / 2 : t > 14 ? (16 - t) / 2 : 1;
+  const X = x - cx, Y = y - cy; if (X < -50 || X > vw + 50) return;
+  g.globalAlpha = Math.max(0, Math.min(1, a)); shadowE(X, Y, 28); R(X - 29, Y - 31, 58, 27, C.brown); R(X - 27, Y - 29, 54, 23, '#d45a66'); R(X - 27, Y - 11, 54, 3, C.cream);
+  for (let i = 0; i < 4; i++) R(X - 24 + i * 11, Y - 25, 9, 9, store.night ? '#ffe38a' : '#a8d8ff'); R(X + 20, Y - 25, 7, 17, '#a8d8ff'); for (const b of [-17, 16]) { E(X + b, Y - 4, 6, 6, C.ink); E(X + b, Y - 4, 2, 2, C.stone); } cap('紅27', X - 6, Y - 9, C.brown, 8); g.globalAlpha = 1;
+}
+const drawTown8 = drawTown;
+drawTown = function (p, cx, cy) { if (p === 'tku') parkingBus(cx, cy); drawTown8(p, cx, cy); if (p === 'tku' && lamb.y > 690 && lamb.y < 735) drawLamb(lamb.x - cx, lamb.y - cy + 2, 1, lamb.dir, lamb.moving ? Math.floor(lamb.walk) % 2 + 1 : 0); };
+const arrive8 = arriveAt;
+arriveAt = function (to) { const bus = scene === 'ride' && S.mode === 'bus'; arrive8(to); if (to === 'tku' && bus) { lamb.x = 240; lamb.y = 734; } };
+
+/* ---------- 綠島高塔：爬樓梯、塔頂看海 ---------- */
+const hash = i => { const q = Math.sin(i * 127.1 + 3.7) * 43758.5; return q - Math.floor(q); };
+const TOWER_F = 6, SEA_W = 1000;
+const SIGHTS = [['whale', '鯨魚', 180], ['ship', '遠洋貨輪', 380], ['orchid', '蘭嶼', 560], ['dolphin', '跳躍的海豚', 720], ['taiwan', '臺灣本島的山', 900]];
+SCENES.tower = {
+  enter() { Object.assign(S, { h: 0, top: false, ox: 90, scope: false, auto: false, walk: 0 }); },
+  update() {
+    if (S.top) {
+      const v = (held.r ? 1 : 0) - (held.l ? 1 : 0); S.ox = (S.ox + v * (S.scope ? 60 : 110) * DT + SEA_W) % SEA_W; S.pan = v;
+      if (S.scope) for (const s of SIGHTS) if (!store.sights.includes(s[0]) && Math.abs(this.near(s[2])) < 26) { store.sights.push(s[0]); store.coins += 2; persist(); toast('看到' + s[1] + '了！金幣 +2（' + store.sights.length + '/' + SIGHTS.length + '）'); if (store.sights.length === SIGHTS.length) setTimeout(() => toast('海上風景全部看完了，好厲害！'), 2500); }
+      return;
+    }
+    let v = (held.u ? 1 : 0) - (held.d ? 1 : 0); if (v) S.auto = false; else if (S.auto) v = 1;
+    S.dirv = v; if (!v) return; S.walk += DT * 9; const f = Math.floor(S.h); S.h = Math.max(0, S.h + v * 0.8 * DT);
+    if (Math.floor(S.h) > f) sfx('tap'); if (S.h >= TOWER_F) { S.top = true; S.auto = false; fade = 1; sfx('win'); toast('到塔頂了！左右轉動看看四周的海'); }
+  },
+  near(x) { let d = x - (S.ox + vw / 2); d = ((d % SEA_W) + SEA_W * 1.5) % SEA_W - SEA_W / 2; return d; },
+  stairs() {
+    const cx = Math.round(vw / 2), half = Math.round(Math.min(78, vw * 0.42)), fh = 66, base = Math.round(vh * 0.62), yAt = h => base - (h - S.h) * fh, xAt = h => { const f = Math.floor(h), t = h - f; return cx + (f % 2 ? 1 - t * 2 : t * 2 - 1) * (half - 22); };
+    R(0, 0, vw, vh, store.night ? '#33405e' : '#a9d2dc'); for (let i = 0; i < 6; i++) E(((i * 67 + T * 4) % (vw + 50)) - 25, 20 + (i * 53) % vh, 13, 5, store.night ? '#46567a' : C.white);
+    const gy = yAt(0) + 14; if (gy < vh) { R(0, gy, vw, vh - gy, C.grass); for (let x = 0; x < vw; x += 26) bush(x, gy + 3, 17, 10, C.grass3, C.grass2, C.leaf, x + 5); }
+    const topY = yAt(TOWER_F) - 60; R(cx - half - 8, topY, half * 2 + 16, Math.min(vh, gy) - topY + 4, C.brown); R(cx - half - 6, topY, half * 2 + 12, Math.min(vh, gy) - topY + 2, C.white); R(cx - half, topY, half * 2, Math.min(vh, gy) - topY, '#e8dcc6');
+    for (let f = 0; f < TOWER_F; f++) {
+      const y = yAt(f); if (y < -90 || y > vh + 90) continue;
+      for (let j = 0; j < fh; j += 11) for (let i = (j % 22 ? 0 : 9); i < half * 2; i += 18) R(cx - half + i, y - j, 1, 11, '#d5c5a8'); for (let j = 0; j < fh; j += 11) R(cx - half, y - j, half * 2, 1, '#d5c5a8');
+      const wx = cx + (f % 2 ? 1 : -1) * (half - 26); E(wx, y - 46, 12, 12, C.brown); E(wx, y - 46, 10, 10, store.night ? '#2c3a5c' : '#a8d8ff'); R(wx - 9, y - 45, 19, 7, store.night ? '#3f5a86' : '#5fa3b8'); R(wx - 7, y - 42, 6, 1, C.foam); R(wx, y - 56, 1, 20, C.brown);
+      signText((f + 1) + 'F', cx - (f % 2 ? 1 : -1) * (half - 16), y - 50);
+      const lx = cx, ly = y - 52; E(lx, ly + 2, 9 + Math.sin(T * 5 + f), 8, '#fff0b8'); lanternPix(lx, ly + 10);
+    }
+    for (let f = 0; f < TOWER_F; f++) {
+      const y = yAt(f); if (y < -90 || y > vh + 90) continue; const n = 11;
+      for (let i = 0; i < n; i++) { const h = f + i / n, sx = xAt(h), sy = yAt(h), w = (half * 2 - 44) / n + 2; R(sx - w / 2, sy, w, 8, '#8b5a36'); R(sx - w / 2, sy, w, 3, C.top); if (i % 3 === 1) R(sx, sy - 17, 2, 17, C.brown); }
+      const a = [xAt(f), yAt(f) - 18], b = [xAt(f + 0.98), yAt(f + 0.98) - 18]; LINE(a[0], a[1], b[0], b[1], '#9c6a40', 2);
+      const sx = xAt(f), L = f % 2 ? 1 : -1; R(sx - (L < 0 ? 22 : 0), y, 22, 8, '#8b5a36'); R(sx - (L < 0 ? 22 : 0), y, 22, 3, C.top);
+    }
+    const ty = yAt(TOWER_F); if (ty > -60) { R(cx - half, ty - 60, half * 2, 8, C.brown); signText('▲ 塔頂', cx, ty - 34, '#ffd95e'); }
+    const f = Math.floor(S.h), right = (f % 2 === 0) === (S.dirv >= 0); drawLamb(xAt(S.h), yAt(S.h) + 1, 1.5, S.dirv ? (right ? 'r' : 'l') : 'd', S.dirv ? Math.floor(S.walk) % 2 + 1 : 0);
+    if (typeof friendsAt === 'function') for (const q of friendsAt('t:0')) asHero(q.h, () => drawLamb(xAt(constrain(q.x / 100, 0, 5.99)), yAt(q.x / 100) + 1, 1.5, 'd', 0));
+  },
+  sea() {
+    const night = store.night, hz = Math.round(vh * 0.46), at = x => vw / 2 + this.near(x);
+    const sky = night ? ['#1f2a47', '#2c3a5c', '#3f4f78', '#5a6796'] : ['#7fc0dc', '#9bd0e4', '#bfe2ea', '#ffe9cf']; sky.forEach((c, i) => R(0, hz * i / 4, vw, hz / 4 + 1, c));
+    if (night) { for (let i = 0; i < 90; i++) { const x = ((hash(i) * vw * 1.7 - S.ox * 0.3) % vw + vw) % vw; if (Math.sin(T * 2 + i) > -0.6) R(x, hash(i + 200) * (hz - 14), 1 + (i % 9 === 0), 1 + (i % 9 === 0), i % 4 ? C.white : '#fff3a8'); } const mx = at(300); E(mx, hz * 0.3, 13, 13, '#fff3c8'); E(mx - 5, hz * 0.3 - 3, 10, 10, '#2c3a5c'); }
+    else { const sx = at(300); E(sx, hz * 0.32, 17, 17, '#fff0b8'); E(sx, hz * 0.32, 12, 12, '#ffd95e'); for (let i = 0; i < 9; i++) { const x = at((i * 113 + T * 3) % SEA_W), y = 16 + (i * 37) % Math.max(10, hz * 0.6); if (x < -40 || x > vw + 40) continue; E(x, y, 20, 6, C.white); E(x - 9, y - 4, 10, 6, C.white); E(x + 7, y - 6, 12, 8, C.white); R(x - 18, y + 4, 36, 2, '#dcecf2'); } }
+    const tw = at(900); if (tw > -190 && tw < vw + 190) { const c = night ? ['#33405e', '#3c4a6c'] : ['#8fb0bf', '#a7c4cd']; for (const [a, h, k] of [[-110, 24, 1], [-60, 38, 0], [-10, 52, 1], [40, 42, 0], [90, 30, 1]]) TRI(tw + a, hz - h, h * 1.7, h, c[k]); }
+    const sea = night ? ['#2f4a72', '#29426a', '#233a60', '#1d3154'] : ['#7cc3cc', '#5fb0c0', '#4a9bb0', '#3d86a0']; sea.forEach((c, i) => { const a = hz + (vh - hz) * [0, 0.1, 0.28, 0.55][i]; R(0, a, vw, vh - a, c); });
+    const oi = at(560); if (oi > -90 && oi < vw + 90) { const c = night ? '#2c3f52' : '#6fa27c'; TRI(oi - 14, hz - 20, 34, 21, c); TRI(oi + 20, hz - 14, 28, 15, night ? '#34485c' : '#84b58c'); R(oi - 50, hz, 102, 2, C.cream); }
+    for (let i = 0; i < 70; i++) { const k = (i * 37 % 100) / 100, y = hz + 3 + k * k * (vh - hz - 4), w = 3 + k * 14, x = ((i * 83 - S.ox * (0.5 + k * 0.8) + Math.sin(T * 0.8 + i) * 5) % (vw + 40) + vw + 40) % (vw + 40) - 20; g.globalAlpha = 0.35 + 0.35 * Math.sin(T * 1.6 + i); R(x, y, w, 1, night ? '#9db5d6' : C.white); } g.globalAlpha = 1;
+    const gx = at(300); if (gx > -30 && gx < vw + 30) for (let i = 0; i < 16; i++) if ((i + Math.floor(T * 4)) % 3) R(gx - 5 - i * 0.5 + Math.sin(T * 2 + i) * 3, hz + 3 + i * 5, 10 + i, 1, '#fff3c8');
+    const sh = at(380 + Math.sin(T * 0.05) * 20); vehiclePix('ship', sh, hz + 16, 0.8); vehiclePix('boat', at(60 + Math.sin(T * 0.08) * 30), hz + 40 + Math.sin(T * 2), 0.9); vehiclePix('boat', at(640), hz + 24 + Math.sin(T * 1.7), 0.6);
+    const wx = at(180), wy = hz + 34, wt = T % 7; if (wx > -40 && wx < vw + 40) { const up = wt < 5 ? 0 : 5; g.save(); g.beginPath(); g.rect(wx - 30, wy - 30, 70, 32); g.clip(); E(wx, wy + up, 19, 9, '#46567a'); g.restore(); E(wx - 12, wy + up - 2, 1, 1, C.white); R(wx + 20, wy - 6 + up, 4, 6, '#46567a'); R(wx + 16, wy - 9 + up, 12, 3, '#46567a'); if (wt < 4) for (let i = 0; i < 9; i++) { const q = (wt * 9 + i * 3) % 16; R(wx - 7 + Math.sin(i * 2.1) * q * 0.4, wy - 11 - q, 2, 2, C.white); } R(wx - 20, wy + 2, 40, 1, C.foam); }
+    for (let i = 0; i < 2; i++) { const dt = (T * 0.55 + i * 0.4) % 1.6, dx = at(720 + i * 22); if (dt < 1 && dx > -30 && dx < vw + 30) { const px = dx - 16 + dt * 32, py = hz + 44 - Math.sin(dt * PI) * 24; for (let k = 0; k < 13; k++) { const a = (k - 6) * 0.14, t2 = dt - 0.5; E(px + (k - 6) * 1.6, py + Math.abs(k - 6) * 0.5 + t2 * (k - 6) * 1.6, 2.4 - Math.abs(k - 6) * 0.22, 2.6 - Math.abs(k - 6) * 0.25, '#66728f'); } TRI(px, py - 7, 3, 5, '#46567a'); } R(dx - 18, hz + 45, 36, 1, C.foam); }
+    for (let i = 0; i < 5; i++) { const x = at((i * 210 + T * 14) % SEA_W), y = hz * 0.55 + Math.sin(T + i * 2) * 8 + i * 5, f = Math.floor(T * 5 + i) % 2; R(x - 5, y - f * 2, 4, 1, night ? '#cfd8e8' : C.ink); R(x - 1, y, 2, 1, night ? '#cfd8e8' : C.ink); R(x + 1, y - f * 2, 4, 1, night ? '#cfd8e8' : C.ink); }
+    if (night) { const a = T * 0.5, bx = vw / 2; g.globalAlpha = 0.16; g.fillStyle = '#fff3a8'; g.beginPath(); g.moveTo(bx, vh * 0.1); const e = Math.sin(a) * vw; g.lineTo(bx + e - 30, hz + 60); g.lineTo(bx + e + 30, hz + 60); g.fill(); g.globalAlpha = 1; }
+  },
+  paint() {
+    if (!S.top) return this.stairs();
+    this.sea();
+    if (S.scope) {
+      const r = Math.round(Math.min(vw * 0.44, vh * 0.3)), cx = Math.round(vw / 2), cy = Math.round(vh * 0.46), z = 2.2, copy = makeBuf(vw, vh); copy.ctx.drawImage(buf.cv, 0, 0);
+      R(0, 0, vw, vh, '#1d2438'); g.save(); g.beginPath(); g.arc(cx, cy, r, 0, TWO_PI); g.clip(); g.drawImage(copy.cv, cx - r / z, cy + 10 - r / z, r * 2 / z, r * 2 / z, cx - r, cy - r, r * 2, r * 2); g.restore();
+      for (let i = 0; i < 90; i++) { const a = i / 90 * TWO_PI; R(cx + Math.cos(a) * r - 2, cy + Math.sin(a) * r - 2, 5, 5, '#8b5a36'); R(cx + Math.cos(a) * (r + 3) - 1, cy + Math.sin(a) * (r + 3) - 1, 3, 3, C.top); }
+      R(cx - 5, cy, 4, 1, C.cream); R(cx + 2, cy, 4, 1, C.cream); R(cx, cy - 5, 1, 4, C.cream); R(cx, cy + 2, 1, 4, C.cream); return;
+    }
+    const ry = Math.round(vh * 0.74); R(0, ry + 14, vw, vh, '#c9a878'); for (let y = ry + 14; y < vh; y += 9) R(0, y, vw, 1, '#a87648'); for (let x = -((S.ox * 1.2) % 24); x < vw; x += 24) R(x, ry + 14, 1, vh, '#b98f62');
+    const list = typeof friendsAt === 'function' ? friendsAt('t:1') : []; list.forEach((q, i) => asHero(q.h, () => drawLamb(vw / 2 + (i % 2 ? 1 : -1) * (30 + Math.floor(i / 2) * 26), ry + 24, 2, 'u', 0)));
+    drawLamb(vw / 2, ry + 28, 2, 'u', S.pan ? Math.floor(T * 7) % 2 + 1 : 0);
+    R(0, ry - 14, vw, 4, C.white); R(0, ry - 10, vw, 1, '#cfd8e8'); R(0, ry + 2, vw, 3, C.white); for (let x = 6 - ((S.ox * 1.2) % 22); x < vw + 22; x += 22) { R(x, ry - 14, 3, 30, C.white); R(x + 2, ry - 12, 1, 28, '#cfd8e8'); }
+    for (const x of [10, vw - 22]) { R(x, ry - 30, 4, 46, C.stone); R(x - 6, ry - 42, 18, 12, '#46567a'); R(x - 9, ry - 40, 4, 8, C.top); R(x + 11, ry - 39, 4, 6, C.top2); }
+  },
+  ui() {
+    topBar(S.top ? '綠島高塔・塔頂看海' : '綠島高塔 ' + Math.min(TOWER_F, Math.floor(S.h) + 1) + 'F', false);
+    btn('tback', S.top ? '‹ 下樓' : '‹ 出塔', 10 * U, 10 * U, 76 * U, 36 * U, () => { if (S.top) { S.top = false; S.h = TOWER_F - 0.4; S.scope = false; } else go('map'); }, 'soft', 15 * U);
+    if (typeof friendTowerTags === 'function') friendTowerTags();
+    dpad(false);
+    if (!S.top) { btn('climb', S.auto ? '休息一下' : '往上爬', width - 144 * U, height - 72 * U, 130 * U, 50 * U, () => S.auto = !S.auto, 'blue', 17 * U); return; }
+    pbox(width - 128 * U, 56 * U, 118 * U, 28 * U, C.cream); txt('海上風景 ' + store.sights.length + ' / ' + SIGHTS.length, width - 69 * U, 70 * U, 12 * U, C.ink, CENTER, true);
+    btn('scope', S.scope ? '放下望遠鏡' : '用望遠鏡', width - 144 * U, height - 126 * U, 130 * U, 46 * U, () => { S.scope = !S.scope; if (S.scope && store.sights.length < SIGHTS.length) toast('左右轉動，找找海上的風景'); }, 'blue', 15 * U);
+    btn('seashot', '拍照', width - 144 * U, height - 70 * U, 130 * U, 46 * U, () => wantShot = true, 'main', 16 * U);
+  },
+  key(d) { if (d === 'ok') { if (S.top) S.scope = !S.scope; else S.auto = !S.auto; } }
+};
+
+/* ---------- 背包、選單 ---------- */
+bagSheet = function () {
+  sheet('小羊的背包', function (x, y, w) {
+    const veg = Object.values(store.barn).reduce((a, b) => a + b, 0), r = store.ranch;
+    const rows = [['金幣', store.coins], ['鑽石', store.diamond], ['木頭', store.wood], ['礦石', store.ore], ['紅色藥水', store.potion], ['斧頭耐久', store.axe], ['蔬菜', veg], ['貝殼', store.shells], ['小魚', store.smallFish], ['牛／豬／雞', r.cow + '／' + r.pig + '／' + r.chicken]], cw = w / 2;
+    rows.forEach((q, i) => { const cx = x + (i % 2) * cw, cy = y - 6 * U + Math.floor(i / 2) * 40 * U; pbox(cx + 3 * U, cy, cw - 6 * U, 34 * U, (i + (i >> 1)) % 2 ? '#dce9e4' : C.cream2); txt(q[0], cx + cw * 0.34, cy + 17 * U, 13.5 * U, C.ink, CENTER, true); txt(q[1], cx + cw * 0.78, cy + 17 * U, 15 * U, C.orange, CENTER, true); });
+    btn('drink', boost > 0 ? '元氣中 ' + Math.ceil(boost) + ' 秒' : '喝紅色藥水（跑更快 60 秒）', x + 14 * U, y + 200 * U, w - 28 * U, 40 * U, () => { if (boost > 0) return; if (store.potion < 1) return toast('沒有紅色藥水'); store.potion--; persist(); boost = 60; toast('小羊元氣滿滿！'); }, store.potion && boost <= 0 ? 'blue' : 'off', 14 * U);
+    const by = y + 254 * U; pbox(x + 3 * U, by, w - 6 * U, 134 * U, '#fff0b8');
+    if (!NET.on) { txt('房間代碼', x + w / 2, by + 24 * U, 14 * U, C.brown, CENTER, true); para('現在是單人遊玩。\n想和朋友一起玩，回主頁按「多人」。', x + 10 * U, by + 42 * U, w - 20 * U, 13.5 * U, C.ink, CENTER, false, 22 * U); return; }
+    txt('房間代碼（' + netCount() + ' / ' + ROOM_MAX + ' 人）', x + w / 2, by + 20 * U, 14 * U, C.brown, CENTER, true); txt(NET.code.split('').join(' '), x + w / 2, by + 52 * U, 28 * U, C.orange, CENTER, true);
+    const bw = (w - 30 * U) / 3; btn('copycode', '複製代碼', x + 11 * U, by + 82 * U, bw, 38 * U, copyCode, 'main', 13.5 * U); btn('members', '房間成員', x + 15 * U + bw, by + 82 * U, bw, 38 * U, memberSheet, 'blue', 13.5 * U); btn('quitroom', '離開房間', x + 19 * U + bw * 2, by + 82 * U, bw, 38 * U, () => messageBox('離開房間？', NET.host ? '你是房主，離開後房間會關閉，朋友也會離線。' : '你的進度會留著，之後用代碼可以再進來。', '離開', () => { netLeave(); toast('已離開房間，現在是單人遊玩'); }, ['留下來', () => {}]), 'soft', 13.5 * U);
+  }, 536 * U);
+};
+lambMenu = function () {
+  sheet('小羊的口袋', (x, y, w) => {
+    [['全部地區地圖', () => { mapTab = store.place === 'tku' ? 3 : BUS.r27.stops.concat(BUS.r28.stops).some(s => s[0] === store.place && s[0] !== 'tamsui') ? 2 : MAPS[1][1].some(n => n[3] === store.place) ? 1 : 0; worldMapSheet(); }], ['背包' + (NET.on ? '（房間代碼）' : ''), bagSheet], ['更換角色', () => { modal = null; go('heroes', { change: true }); }], ['更改稱號', titleSheet], ['相簿', albumSheet], ['相機', () => { modal = null; go('camera'); }], ['魚類收藏', fishSheet]].forEach((it, i) =>
+      btn('m' + i, it[0], x + 20 * U, y - 4 * U + i * 51 * U, w - 40 * U, 42 * U, it[1], i % 2 ? 'blue' : 'main', 16 * U));
+  }, 490 * U);
+};
+HELP[1][1] = '・電腦：方向鍵移動，Enter 或空白鍵確認\n・手機、平板：按畫面上的方向鈕\n・按鈕、地名、答案可以直接點\n・點自己的角色可以看地圖、換角色和稱號、看相簿';
+HELP.splice(1, 0, ['玩家名稱與角色', '輸入新名稱就是新帳號，再選十個角色中的一個。下次輸入同一個名稱，就能接著玩原本的進度。\n\n進度存在這台裝置的瀏覽器裡，換裝置或清除瀏覽資料就看不到了。'],
+  ['單人與多人', '單人：自己玩。\n多人：按「新增房間」直接開始，背包裡有房間代碼；朋友按「進入房間」輸入代碼，就會到同一個世界。\n一個房間 1 到 10 人，大家的進度和物品各自保存。房主離開，房間就會關閉。']);
+HELP.push(['綠島', '高塔可以爬樓梯上塔頂看海，用望遠鏡找 5 種風景。\n\n綠島交易所可以賣蔬菜，也能用自己養的動物換礦石：雞 5、牛 10、豬 10。\n\n在牧場倉庫買的動物會住進「我的牧地」。'],
+  ['蔬菜價格', '紅蘿蔔：5 金幣和 3 鑽石\n高麗菜、番茄、玉米、茄子、南瓜：10 金幣和 5 鑽石\n\n阿嬤家、叔叔家、黃昏市場和綠島交易所的價格都一樣。']);
+/* =========================================================
+   第八版（三）：多人連線（PeerJS / WebRTC，房主的裝置就是房間）
+   ========================================================= */
+const ROOM_MAX = 10, ROOM_PREFIX = 'jieyou-room-v8-', NET_VER = 8;
+const PEER_URLS = ['https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js', 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'];
+const NET = { on: false, host: false, code: '', me: '', peer: null, up: null, links: {}, peers: {}, seq: 0, last: '', lastAt: 0, heard: 0, say: null };
+const SAYS = ['大家好！', '等等我～', '一起去釣魚吧！', '跟我來！', '好可愛喔！', '我在這裡！', '要不要休息一下？', '謝謝你！'];
+const TAG_COL = ['#d45a66', '#5f83c4', '#57977a', '#d68a47', '#8b6fae', '#c9775a', '#3f7a8c', '#a35c86', '#6d7f3a', '#46567a'];
+const netCount = () => 1 + Object.keys(NET.peers).length;
+
+function loadPeer() {
+  if (window.Peer) return Promise.resolve();
+  const one = url => new Promise((ok, no) => { const s = document.createElement('script'); s.src = url; s.onload = () => window.Peer ? ok() : no(); s.onerror = () => { s.remove(); no(); }; document.head.appendChild(s); });
+  return one(PEER_URLS[0]).catch(() => one(PEER_URLS[1]));
+}
+const newPeer = id => { const o = Object.assign({ debug: 0 }, window.ROOM_SERVER || {}); return id ? new Peer(id, o) : new Peer(o); };
+/* 朋友傳來的資料先檢查再用 */
+const num = (v, a, b, d) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d;
+const str = (v, n) => [...cleanName(typeof v === 'string' ? v : '')].slice(0, n).join('');
+function readWho(q) { return { n: str(q && q.n, 8) || '玩家', h: Math.round(num(q && q.h, 0, 9, 0)), st: str(q && q.st, 12) }; }
+function putState(p, a) {
+  if (!Array.isArray(a)) return; const l = str(a[0], 16), x = num(a[1], -20, 1000, 0), y = num(a[2], -20, 1000, 0);
+  if (l !== p.l || Math.hypot(x - p.x, y - p.y) > (l[0] === 'm' ? 130 : 45)) { p.x = x; p.y = y; }
+  p.l = l; p.tx = x; p.ty = y; p.d = 'lrud'.includes(a[3]) && a[3] ? a[3] : 'd'; p.b = str(a[4], 8); p.at = Date.now();
+}
+const newPerson = q => Object.assign(readWho(q), { x: 240, y: 900, tx: 240, ty: 900, l: '', d: 'd', b: '', walk: 0, at: Date.now(), bub: null });
+
+/* ---------- 我現在在哪裡 ---------- */
+const BUSY = { fishing: '釣魚中', ride: '搭車中', travel: '旅行中', camera: '拍照中', shop: '吃東西', title: '在主頁', heroes: '換角色', story: '看故事' };
+function myState() {
+  if (scene === 'bld') return ['b:' + S.k, Math.round(S.lx * 100), Math.round(S.ly * 100), S.dir || 'd', ''];
+  if (scene === 'indoor') return ['i:' + S.room + S.floor, Math.round(S.lx * 100), Math.round(S.ly * 100), S.dir || 'd', ''];
+  if (scene === 'tower') return ['t:' + (S.top ? 1 : 0), S.top ? 0 : Math.round(S.h * 100), 0, 'd', ''];
+  return ['m:' + store.place, Math.round(lamb.x), Math.round(lamb.y), lamb.dir, scene === 'map' ? (modal && modal.game ? '玩小遊戲' : '') : BUSY[scene] || '忙碌中'];
+}
+const whoAmI = () => ({ n: store.player, h: store.hero, st: store.title });
+const send = (c, m) => { try { if (c && c.open) c.send(m); } catch (e) {} };
+function castAll(m, skip) { for (const id in NET.links) if (id !== skip) send(NET.links[id], m); }
+function emit(k, v) { const m = { t: 'e', from: NET.me, k, v }; NET.host ? castAll(m) : send(NET.up, m); }
+function netRoster() {
+  if (NET.host) castAll({ t: 'r', list: [[NET.me, whoAmI()], ...Object.entries(NET.peers).map(([id, p]) => [id, { n: p.n, h: p.h, st: p.st }])] });
+  else send(NET.up, { t: 'w', who: whoAmI() });
+}
+function netTick() {
+  if (!NET.on) return; const now = Date.now(), s = myState(), key = JSON.stringify(s);
+  if (NET.host) {
+    for (const id in NET.peers) if (now - NET.peers[id].at > 40000) dropLink(id);
+    const all = {}; if (key !== NET.last || now - NET.lastAt > 2000) { all[NET.me] = s; NET.last = key; NET.lastAt = now; }
+    for (const id in NET.peers) { const p = NET.peers[id]; if (p.fresh) { all[id] = p.fresh; p.fresh = null; } }
+    if (Object.keys(all).length) castAll({ t: 's', all });
+  } else {
+    if (key !== NET.last || now - NET.lastAt > 2000) { NET.last = key; NET.lastAt = now; send(NET.up, { t: 'p', s }); }
+    if (now - NET.heard > 30000) roomClosed();
+  }
+}
+setInterval(netTick, 100);
+
+/* ---------- 事件：打招呼、送金幣、一起收成、日夜同步 ---------- */
+function onEvent(m) {
+  const p = NET.peers[m.from]; if (!p) return; const v = m.v;
+  if (m.k === 'say') { const s = SAYS[Math.round(num(v, 0, SAYS.length - 1, 0))]; p.bub = { s, t: T }; if (p.l !== myState()[0]) toast(p.n + '：' + s); sfx('tap'); }
+  else if (m.k === 'wave' && v === NET.me) { p.bub = { s: '♪', t: T }; toast(p.n + '向你揮揮手！'); sfx('get'); }
+  else if (m.k === 'gift' && v === NET.me) { store.coins += 5; persist(); toast(p.n + '送你 5 枚金幣！'); }
+  else if (m.k === 'veg' && Array.isArray(v)) { const q = (PLANTS[v[0]] || [])[v[1]]; if (q) q.at = T + 24; }
+  else if (m.k === 'shell' && Array.isArray(v)) { const q = (SHELLS[v[0]] || [])[v[1]]; if (q) q.at = T + 16; }
+  else if (m.k === 'night') { store.night = !!v; persist(); toast(p.n + (v ? '把天色變成夜晚了' : '把天色變成白天了')); }
+}
+const harvest8 = harvest;
+harvest = function (p, byLamb) { const ok = harvest8(p, byLamb); if (ok && byLamb && NET.on) emit('veg', [store.place, PLANTS[store.place].indexOf(p)]); return ok; };
+const pickShell8 = pickShell;
+pickShell = function (s) { const ok = T >= s.at; pickShell8(s); if (ok && NET.on) emit('shell', [store.place, SHELLS[store.place].indexOf(s)]); };
+const nightBtn8 = nightBtn;
+nightBtn = function (x, y, w) { const n = store.night; nightBtn8(x, y, w); const b = buttons[buttons.length - 1], fn = b.fn; b.fn = () => { fn(); if (NET.on && store.night !== n) emit('night', store.night); }; };
+
+/* ---------- 房主 ---------- */
+const newCode = () => Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
+let joinJob = 0;
+function netFail(msg) { joinJob++; const p = NET.peer; Object.assign(NET, { peer: null, up: null, peers: {} }); if (p) p.destroy(); if (scene !== 'title') go('title'); messageBox('連線沒有成功', msg, '再試一次', () => roomMenu(), ['改玩單人', () => begin('single')]); }
+function waitBox(text) { modal = { form: 'wait', draw() { fill(20, 32, 36, 150); rect(0, 0, width, height); const w = Math.min(width - 40, 340 * U), h = 190 * U, x = width / 2 - w / 2, y = height / 2 - h / 2; panel(x, y, w, h); const s = Math.max(2, Math.round(2.4 * U)), im = sprite('lambF', Math.floor(T * 6) % 2 + 1); blit(im, width / 2 - im.width * s / 2, y + 22 * U, im.width * s, im.height * s); txt(text + '.'.repeat(1 + Math.floor(T * 2) % 3), width / 2, y + 104 * U, 16 * U, C.ink, CENTER, true); btn('waitno', '取消', width / 2 - 60 * U, y + h - 56 * U, 120 * U, 40 * U, () => { joinJob++; const p = NET.peer; NET.peer = null; if (p) p.destroy(); roomMenu(); }, 'soft', 15 * U); } }; }
+function enterRoom() {
+  NET.on = true; NET.last = ''; NET.heard = Date.now();
+  setPlace('mt'); lamb.x = 240 + Math.round(Math.random() * 44 - 22); lamb.y = 896; lamb.dir = 'u'; lamb.sit = false; lamb.target = null; persist();
+  if (scene !== 'title') go('title'); modal = null; SCENES.title.start(); sfx('win');
+}
+async function hostRoom(tries) {
+  const job = ++joinJob; waitBox('正在新增房間');
+  try { await loadPeer(); } catch (e) { if (job === joinJob) netFail('連線程式載入失敗。\n請確認網路後再試一次。'); return; }
+  if (job !== joinJob) return;
+  const code = newCode(), peer = NET.peer = newPeer(ROOM_PREFIX + code);
+  const timer = setTimeout(() => { if (job === joinJob && !NET.on) netFail('等太久了，連線伺服器沒有回應。\n請稍後再試。'); }, 15000);
+  peer.on('open', () => { if (job !== joinJob || NET.on) return; clearTimeout(timer); Object.assign(NET, { host: true, code, me: 'host', links: {}, peers: {}, up: null }); enterRoom(); toast('房間代碼 ' + code + '，打開背包可以複製'); });
+  peer.on('connection', c => { c.on('data', m => hostData(c, m)); c.on('close', () => dropLink(c.pid)); c.on('error', () => dropLink(c.pid)); });
+  peer.on('disconnected', () => { if (NET.peer === peer && !peer.destroyed) setTimeout(() => { try { if (NET.peer === peer && peer.disconnected && !peer.destroyed) peer.reconnect(); } catch (e) {} }, 1500); });
+  peer.on('error', e => { if (job !== joinJob || NET.on) return; clearTimeout(timer); if (e.type === 'unavailable-id' && (tries || 0) < 3) { peer.destroy(); return hostRoom((tries || 0) + 1); } netFail('目前連不上房間伺服器。\n請確認網路後再試一次。'); });
+}
+function hostData(c, m) {
+  if (!m || typeof m !== 'object' || !NET.host) return;
+  if (m.t === 'hi' && !c.pid) {
+    const who = readWho(m.who), names = [store.player, ...Object.values(NET.peers).map(p => p.n)].map(n => n.toLowerCase());
+    const why = m.v !== NET_VER ? 'ver' : netCount() >= ROOM_MAX ? 'full' : names.includes(who.n.toLowerCase()) ? 'name' : '';
+    if (why) { send(c, { t: 'no', why }); return setTimeout(() => c.close(), 800); }
+    c.pid = 'p' + (++NET.seq); NET.links[c.pid] = c; NET.peers[c.pid] = newPerson(who);
+    send(c, { t: 'ok', id: c.pid, night: store.night }); netRoster(); NET.last = ''; toast(who.n + '進入房間了！'); sfx('get'); return;
+  }
+  const p = NET.peers[c.pid]; if (!p) return; p.at = Date.now();
+  if (m.t === 'p') { putState(p, m.s); p.fresh = [p.l, p.tx, p.ty, p.d, p.b]; }
+  else if (m.t === 'w') { const w = readWho(m.who); p.h = w.h; p.st = w.st; netRoster(); }
+  else if (m.t === 'e') { const e = { t: 'e', from: c.pid, k: str(m.k, 8), v: m.v }; if (e.k === 'gift' || e.k === 'wave') { if (e.v !== 'host') return send(NET.links[e.v], e); } else castAll(e, c.pid); onEvent(e); }
+}
+function dropLink(id) {
+  const p = NET.peers[id]; if (!p || !NET.host) return;
+  const c = NET.links[id]; delete NET.links[id]; delete NET.peers[id]; try { c.close(); } catch (e) {}
+  toast(p.n + '離開房間了'); netRoster();
+}
+
+/* ---------- 加入房間 ---------- */
+async function joinRoom(code) {
+  const job = ++joinJob; waitBox('正在進入房間');
+  try { await loadPeer(); } catch (e) { if (job === joinJob) netFail('連線程式載入失敗。\n請確認網路後再試一次。'); return; }
+  if (job !== joinJob) return;
+  const peer = NET.peer = newPeer(); Object.assign(NET, { up: null, peers: {}, known: false });
+  const timer = setTimeout(() => { if (job === joinJob && !NET.on) netFail('等太久了，沒有連上房間。\n請確認代碼，或請房主保持遊戲開著。'); }, 20000);
+  const fail = msg => { if (job !== joinJob || NET.on) return; clearTimeout(timer); netFail(msg); };
+  peer.on('open', () => {
+    if (job !== joinJob || NET.up) return; const c = NET.up = peer.connect(ROOM_PREFIX + code, { reliable: true });
+    c.on('open', () => send(c, { t: 'hi', v: NET_VER, who: whoAmI() }));
+    c.on('data', m => { if (job !== joinJob && !NET.on || !m || typeof m !== 'object') return; NET.heard = Date.now();
+      if (m.t === 'no') fail({ full: '這個房間已經滿 ' + ROOM_MAX + ' 人了。', name: '房間裡已經有人叫「' + store.player + '」。\n請換一個玩家名稱再進來。', ver: '你和房主的遊戲版本不同，\n請用同一份程式碼。' }[m.why] || '房間拒絕了連線。');
+      else if (m.t === 'ok' && !NET.on) { clearTimeout(timer); Object.assign(NET, { host: false, code, me: str(m.id, 12), links: {}, peers: NET.peers }); store.night = !!m.night; enterRoom(); toast('進入房間 ' + code + ' 了！'); }
+      else clientData(m); });
+    c.on('close', () => NET.on ? roomClosed() : fail('連線中斷了，請再試一次。'));
+  });
+  peer.on('error', e => fail(e.type === 'peer-unavailable' ? '找不到代碼 ' + code + ' 的房間。\n請確認代碼，或請房主保持遊戲開著。' : '目前連不上房間。\n請確認網路後再試一次。'));
+}
+function clientData(m) {
+  if (m.t === 'r' && Array.isArray(m.list)) {
+    const seen = {};
+    for (const q of m.list.slice(0, ROOM_MAX)) { if (!Array.isArray(q)) continue; const id = str(q[0], 12); if (!id || id === NET.me) continue; seen[id] = 1; if (NET.peers[id]) Object.assign(NET.peers[id], readWho(q[1])); else { NET.peers[id] = newPerson(q[1]); if (NET.known) toast(NET.peers[id].n + '進入房間了！'); } }
+    for (const id in NET.peers) if (!seen[id]) { toast(NET.peers[id].n + '離開房間了'); delete NET.peers[id]; } NET.known = true;
+  } else if (m.t === 's' && m.all && typeof m.all === 'object') { for (const id in m.all) if (Object.prototype.hasOwnProperty.call(NET.peers, id)) putState(NET.peers[id], m.all[id]); }
+  else if (m.t === 'e') onEvent(m);
+}
+function netLeave() {
+  joinJob++; const p = NET.peer; Object.assign(NET, { on: false, host: false, code: '', me: '', peer: null, up: null, links: {}, peers: {}, known: false });
+  if (p) { try { p.destroy(); } catch (e) {} }
+}
+function roomClosed() { if (!NET.on) return; netLeave(); persist(); messageBox('房間關閉了', '和房主的連線中斷了。\n你的進度已經存好，可以接著單人玩。', '繼續單人玩', () => {}, ['回主頁', () => go('title')]); }
+window.addEventListener('pagehide', e => { if (!e.persisted && NET.peer) NET.peer.destroy(); });
+
+/* ---------- 房間介面 ---------- */
+function roomMenu() {
+  if (scene !== 'title') go('title');
+  dimBox('多人遊玩', 346, function (x, y, w) {
+    para('和朋友在同一個世界一起玩，1 到 10 人。', x, y - 6 * U, w, 13.5 * U, C.brown, CENTER, false, 20 * U);
+    btn('newroom', '新增房間', x + 10 * U, y + 32 * U, w - 20 * U, 56 * U, () => hostRoom(), 'blue', 19 * U);
+    btn('joinroom', '進入房間', x + 10 * U, y + 100 * U, w - 20 * U, 56 * U, () => joinBox(), 'main', 19 * U);
+    txt('新增房間後，代碼會放在背包裡。', x + w / 2, y + 178 * U, 12.5 * U, C.brown);
+    btn('roomno', '返回', x + w / 2 - 70 * U, y + 200 * U, 140 * U, 40 * U, () => modal = null, 'soft', 15 * U);
+  });
+}
+function joinBox() {
+  setField('');
+  const ok = () => { const c = cleanName(field && field.value).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (c.length !== 6) return toast('房間代碼是 6 個英文或數字'); if (field) field.blur(); joinRoom(c); };
+  dimBox('進入房間', 292, function (x, y, w) {
+    para('請輸入朋友背包裡的 6 碼房間代碼', x, y - 6 * U, w, 13.5 * U, C.brown, CENTER, false, 20 * U);
+    drawField(x + 20 * U, y + 32 * U, w - 40 * U, 54 * U, '例如 AB23CD', 10, ok);
+    btn('joinno', '返回', x + 4 * U, y + 112 * U, w / 2 - 8 * U, 46 * U, () => roomMenu(), 'soft'); btn('joinok', '進入', x + w / 2 + 4 * U, y + 112 * U, w / 2 - 8 * U, 46 * U, ok, 'blue');
+  });
+}
+function copyCode() {
+  const done = () => toast('已複製代碼 ' + NET.code), old = () => { const t = document.createElement('textarea'); t.value = NET.code; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} t.remove(); ok ? done() : toast('請把代碼 ' + NET.code + ' 抄給朋友'); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(NET.code).then(done, old); else old();
+}
+function whereIs(p) {
+  const [k, v] = [p.l[0], p.l.slice(2)];
+  return (k === 'b' ? (RM[v] || {}).title : k === 'i' ? (v.startsWith('hosp') ? '台大醫院' : '圖書館') + ' ' + (+v.slice(-1) + 1) + 'F' : k === 't' ? '綠島高塔' : WORLDS[v] || AREAS[v] ? AREAS[v] ? placeName(v) : ({ mt: '解憂山', city: '淡江之城', forest: '村莊樹林' }[v] || '路上') : '') || '路上';
+}
+function memberSheet() {
+  sheet('房間成員 ' + netCount() + ' / ' + ROOM_MAX, function (x, y, w) {
+    const list = [['me', Object.assign(whoAmI(), { l: myState()[0] })], ...Object.entries(NET.peers)], rh = 43 * U;
+    list.forEach(([id, p], i) => { const yy = y - 8 * U + i * rh; pbox(x, yy, w, rh - 5 * U, i % 2 ? '#dce9e4' : C.cream2); asHero(p.h, () => { const im = sprite('lambF', 0), s = 32 * U / im.height; blit(im, x + 10 * U, yy + 3 * U, im.width * s, im.height * s); }); txt(p.n + (id === 'me' ? '（我）' : ''), x + 50 * U, yy + 19 * U, 14 * U, C.ink, LEFT, true); txt(whereIs(p), x + w * (id === 'me' ? 0.97 : 0.76), yy + 19 * U, 11.5 * U, C.brown, RIGHT); if (id !== 'me') btn('mem_' + id, '互動', x + w - 66 * U, yy + 4 * U, 60 * U, 29 * U, () => friendSheet(id), 'main', 12.5 * U); });
+  }, 590 * U);
+}
+function friendSheet(id) {
+  const p0 = NET.peers[id]; if (!p0) return toast('朋友已經離開了');
+  dimBox(p0.n + '（' + heroName(p0.h) + '）', 316, function (x, y, w) {
+    const p = NET.peers[id]; if (!p) { modal = null; return toast('朋友已經離開了'); }
+    txt('在 ' + whereIs(p) + (p.b ? '・' + p.b : ''), x + w / 2, y + 4 * U, 13.5 * U, C.brown);
+    btn('fwave', '揮揮手', x + 10 * U, y + 26 * U, w - 20 * U, 46 * U, () => { emitTo('wave', id); modal = null; toast('你向' + p.n + '揮揮手'); }, 'blue');
+    btn('fgift', '送 5 金幣（我有 ' + store.coins + '）', x + 10 * U, y + 84 * U, w - 20 * U, 46 * U, () => { if (store.coins < 5) return toast('金幣不夠'); store.coins -= 5; persist(); emitTo('gift', id); modal = null; toast('送給' + p.n + ' 5 枚金幣'); }, store.coins >= 5 ? 'main' : 'off');
+    btn('fno', '關閉', x + w / 2 - 70 * U, y + 150 * U, 140 * U, 40 * U, () => modal = null, 'soft', 15 * U);
+  });
+}
+function emitTo(k, id) { const m = { t: 'e', from: NET.me, k, v: id }; NET.host ? send(NET.links[id], m) : send(NET.up, m); }
+function saySheet() {
+  dimBox('說句話', 340, function (x, y, w) { SAYS.forEach((s, i) => btn('say' + i, s, x + (i % 2) * w / 2 + 4 * U, y + Math.floor(i / 2) * 50 * U, w / 2 - 8 * U, 42 * U, () => { modal = null; NET.say = { s, t: T }; emit('say', i); }, i % 4 === 0 || i % 4 === 3 ? 'main' : 'soft', 13.5 * U)); btn('sayno', '關閉', x + w / 2 - 60 * U, y + 212 * U, 120 * U, 38 * U, () => modal = null, 'soft', 15 * U); });
+}
+
+/* ---------- 畫出朋友 ---------- */
+const friendsAt = l => NET.on ? Object.values(NET.peers).filter(p => p.l === l).sort((a, b) => a.y - b.y) : [];
+const draw9 = draw;
+draw = function () {
+  if (NET.on) for (const id in NET.peers) { const p = NET.peers[id], k = Math.min(1, DT * 9), dx = p.tx - p.x, dy = p.ty - p.y; p.mv = Math.hypot(dx, dy) > (p.l[0] === 'm' ? 1.2 : 0.6); p.x += dx * k; p.y += dy * k; if (p.mv) p.walk += DT * 9; }
+  draw9();
+};
+const stepOf = p => p.mv ? Math.floor(p.walk) % 2 + 1 : 0;
+const drawTown9 = drawTown;
+drawTown = function (p, cx, cy) {
+  drawTown9(p, cx, cy); let over = false;
+  for (const q of friendsAt('m:' + p)) { asHero(q.h, () => drawLamb(q.x - cx, q.y - cy + 2, 1, q.d, stepOf(q))); if (q.y < lamb.y && lamb.y - q.y < 18 && Math.abs(q.x - lamb.x) < 16) over = true; }
+  if (over) drawLamb(lamb.x - cx, lamb.y - cy + 2, 1, lamb.dir, lamb.moving ? Math.floor(lamb.walk) % 2 + 1 : 0);
+};
+function nameTag(q, sx, sy, col) {
+  const s = q.n + (q.b ? '（' + q.b + '）' : ''); textSize(11 * U); textStyle(BOLD); const w = textWidth(s) + 16 * U; textStyle(NORMAL);
+  pbox(sx - w / 2, sy - 19 * U, w, 19 * U, col); txt8(s, sx, sy - 9.5 * U, 11 * U, '#fff', CENTER, true);
+  if (q.bub && T - q.bub.t < 4) bubble(q.bub.s, sx, sy - 24 * U);
+}
+function bubble(s, sx, sy) { textSize(13 * U); const w = textWidth(s) + 22 * U, x = constrain(sx - w / 2, 4, width - w - 4); pbox(x, sy - 30 * U, w, 28 * U, '#fff'); noStroke(); fill('#fff'); triangle(sx - 5 * U, sy - 4 * U, sx + 5 * U, sy - 4 * U, sx, sy + 3 * U); txt8(s, x + w / 2, sy - 16 * U, 13 * U, C.ink, CENTER, true); }
+const colOf = p => TAG_COL[(Object.values(NET.peers).indexOf(p) + 1) % 10];
+function tagAndTap(p, sx, sy, r) { nameTag(p, sx, sy, colOf(p)); const id = Object.keys(NET.peers).find(k => NET.peers[k] === p); buttons.unshift({ id: 'fr_' + id, x: sx - r, y: sy, w: r * 2, h: r * 2.1, fn: () => friendSheet(id) }); }
+function roomBits(sayX, sayY) {
+  if (!NET.on || modal) return;
+  btn('say', '聊天', sayX, sayY, 66 * U, 40 * U, saySheet, 'main', 14 * U);
+}
+const mapUi8 = SCENES.map.ui;
+SCENES.map.ui = function () {
+  const c = cam(), list = modal ? [] : friendsAt('m:' + store.place);
+  for (const p of list) { const sx = (p.x - c.x) * PX, sy = (p.y - c.y - 20) * PX; if (sx > -20 && sx < width + 20 && sy > 30 * U && sy < height + 20) nameTag(p, sx, sy, colOf(p)); }
+  mapUi8.call(this); if (!NET.on || modal) return;
+  for (const p of list) { const id = Object.keys(NET.peers).find(k => NET.peers[k] === p), sx = (p.x - c.x) * PX, sy = (p.y - c.y - 20) * PX; const i = buttons.findIndex(b => b.id === 'lamb'); buttons.splice(Math.max(0, i), 0, { id: 'fr_' + id, x: sx - 10 * PX, y: sy, w: 20 * PX, h: 22 * PX, fn: () => friendSheet(id) }); }
+  if (NET.say && T - NET.say.t < 4) bubble(NET.say.s, (lamb.x - c.x) * PX, (lamb.y - c.y - 20) * PX - 24 * U);
+  roomBits(172 * U, height - 70 * U);
+  btn('roompill', NET.code + '・' + netCount() + ' 人', 10 * U, 174 * U, 128 * U, 30 * U, memberSheet, 'blue', 12.5 * U);
+};
+/* 室內：大樓房間、圖書館、醫院 */
+for (const [k, key] of [['bld', () => 'b:' + S.k], ['indoor', () => 'i:' + S.room + S.floor]]) {
+  const sc = SCENES[k], paint0 = sc.paint, ui0 = sc.ui;
+  sc.paint = function () { const keep = S.guests; S.guests = [...(keep || []), ...friendsAt(key()).map(p => ({ pal: p, hide: 0, x: p.x / 100, y: p.y / 100 }))]; try { paint0.call(this); } finally { S.guests = keep; } };
+  sc.ui = function () {
+    ui0.call(this); if (modal || !NET.on) return;
+    for (const p of friendsAt(key())) { const q = this.at({ x: p.x / 100, y: p.y / 100 }); tagAndTap(p, q.x * PX, (q.y - 26) * PX, 12 * PX); }
+    if (NET.say && T - NET.say.t < 4) { const q = this.at({ x: S.lx, y: S.ly }); bubble(NET.say.s, q.x * PX, (q.y - 30) * PX); }
+    roomBits(172 * U, height - 60 * U);
+  };
+}
+const guestFigure8 = guestFigure;
+guestFigure = function (a, x, y, s) { if (a.pal) return asHero(a.pal.h, () => drawLamb(x, y, 1.4, a.pal.d, stepOf(a.pal))); guestFigure8(a, x, y, s); };
+function friendTowerTags() {
+  const list = friendsAt('t:1'); if (S.top && !S.scope) list.forEach((p, i) => nameTag(p, (vw / 2 + (i % 2 ? 1 : -1) * (30 + Math.floor(i / 2) * 26)) * PX, (Math.round(vh * 0.74) - 14) * PX, colOf(p)));
+  if (NET.say && T - NET.say.t < 4) bubble(NET.say.s, width / 2, (Math.round(vh * 0.74) - 14) * PX); roomBits(172 * U, height - 60 * U);
+}
 
 /* ================= 卡片圖片（直接寫在程式裡，不需要 assets 資料夾）=================
    以下是很長的 base64 文字，不需要修改；複製時請一路複製到檔案最後。 */
